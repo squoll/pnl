@@ -1,0 +1,33 @@
+# Local configuration with database & provider credentials (NEVER commit!)
+config/local.php
+config/*.local.php
+install.lock
+.env
+.env.*
+!.env.example
+
+# Live database dumps & backups (NEVER commit private client/provider data!)
+*.sql
+!database.sql
+*.sql.bak
+backups/
+
+# Local helper scripts & temporary files
+ollama_ai.bat
+cache/
+tmp/
+*.cookie
+*.cookies
+*.log
+*.tmp
+
+# Dependencies
+vendor/
+node_modules/
+
+# IDE & OS metadata
+.idea/
+.vscode/
+*.code-workspace
+.DS_Store
+Thumbs.db

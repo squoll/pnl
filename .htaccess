@@ -1,0 +1,38 @@
+# Apache configuration for IPTV Panel
+AddDefaultCharset UTF-8
+
+# Disable directory browsing
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Block access to .git, .env, and hidden files/directories
+    RewriteRule ^\.git - [F,L]
+    RewriteRule ^\.env - [F,L]
+
+    # Block direct access to sensitive directories
+    RewriteRule ^config(/|$) - [F,L]
+    RewriteRule ^includes(/|$) - [F,L]
+</IfModule>
+
+# Protect sensitive files and extensions
+<FilesMatch "(^\..*|\.sql$|\.lock$|\.log$|\.env$|\.md$|\.bak.*$|\.txt$|\.bat$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Security Headers
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set Permissions-Policy "geolocation=(self), microphone=(), camera=()"
+</IfModule>
