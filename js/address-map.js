@@ -1,0 +1,541 @@
+/**
+ * Интерактивный выбор адреса с серверным геокодированием, автодополнением,
+ * перетаскиваемой меткой на карте Leaflet и обзорной картой клиентов.
+ */
+(function (global) {
+    'use strict';
+
+    const DEFAULT_CENTER = [56.9496, 24.1052]; // Рига (Латвия) — центр по умолчанию
+    const DEFAULT_ZOOM = 11;
+
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function isValidCoord(lat, lng) {
+        if (lat === '' || lng === '' || lat === null || lng === null || lat === undefined || lng === undefined) {
+            return false;
+        }
+        const nLat = Number(lat);
+        const nLng = Number(lng);
+        return Number.isFinite(nLat) && Number.isFinite(nLng) &&
+            nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180;
+    }
+
+    function createTileLayer() {
+        return global.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+        });
+    }
+
+    /**
+     * Виджет выбора адреса + интерактивная карта для форм добавления/редактирования.
+     */
+    class AddressMapPicker {
+        constructor(options) {
+            this.geocodeUrl = options.geocodeUrl || 'ajax/geocode.php';
+            this.addressInput = typeof options.addressInput === 'string'
+                ? document.querySelector(options.addressInput)
+                : options.addressInput;
+            this.latInput = typeof options.latInput === 'string'
+                ? document.querySelector(options.latInput)
+                : options.latInput;
+            this.lngInput = typeof options.lngInput === 'string'
+                ? document.querySelector(options.lngInput)
+                : options.lngInput;
+            this.countrySelect = options.countrySelect
+                ? (typeof options.countrySelect === 'string' ? document.querySelector(options.countrySelect) : options.countrySelect)
+                : null;
+            this.searchBtn = options.searchBtn
+                ? (typeof options.searchBtn === 'string' ? document.querySelector(options.searchBtn) : options.searchBtn)
+                : null;
+            this.clearBtn = options.clearBtn
+                ? (typeof options.clearBtn === 'string' ? document.querySelector(options.clearBtn) : options.clearBtn)
+                : null;
+            this.dropdown = typeof options.dropdown === 'string'
+                ? document.querySelector(options.dropdown)
+                : options.dropdown;
+            this.statusEl = options.statusEl
+                ? (typeof options.statusEl === 'string' ? document.querySelector(options.statusEl) : options.statusEl)
+                : null;
+            this.mapEl = typeof options.mapEl === 'string'
+                ? document.querySelector(options.mapEl)
+                : options.mapEl;
+
+            this.map = null;
+            this.marker = null;
+            this.debounceTimer = null;
+            this.searchController = null;
+            this.reverseController = null;
+            this.results = [];
+            this.activeIndex = -1;
+            this.verifiedAddress = '';
+
+            if (!this.addressInput || !this.mapEl) {
+                return;
+            }
+
+            this._initMap();
+            this._bindEvents();
+
+            // Если уже есть сохранённые координаты — отображаем маркер сразу
+            if (this.latInput && this.lngInput && isValidCoord(this.latInput.value, this.lngInput.value)) {
+                this.verifiedAddress = this.addressInput.value.trim();
+                this._placeMarker(Number(this.latInput.value), Number(this.lngInput.value), 16, false);
+                this._setStatus('verified', this._coordLabel(Number(this.latInput.value), Number(this.lngInput.value)));
+            } else {
+                this._setStatus('idle', 'Введите адрес и выберите подсказку или кликните по карте');
+            }
+        }
+
+        _initMap() {
+            if (!global.L) {
+                this.mapEl.innerHTML = '<div style="padding:16px;color:#721c24;background:#f8d7da;border-radius:6px;">Не удалось загрузить библиотеку карты Leaflet. Проверьте подключение к интернету.</div>';
+                return;
+            }
+            this.map = global.L.map(this.mapEl, {
+                center: DEFAULT_CENTER,
+                zoom: DEFAULT_ZOOM,
+                scrollWheelZoom: true,
+            });
+            createTileLayer().addTo(this.map);
+
+            this.map.on('click', (e) => {
+                this._handlePinMoved(e.latlng.lat, e.latlng.lng, true);
+            });
+        }
+
+        _bindEvents() {
+            this.addressInput.setAttribute('autocomplete', 'off');
+
+            this.addressInput.addEventListener('input', () => {
+                const current = this.addressInput.value.trim();
+                // Защита от устаревших координат: если пользователь лишь дописал квартиру/подъезд — сохраняем координаты;
+                // если изменил сам адрес — сбрасываем старые координаты и предупреждаем.
+                if (this.latInput && this.lngInput && isValidCoord(this.latInput.value, this.lngInput.value)) {
+                    const keepVerified = this.verifiedAddress !== '' &&
+                        current.toLowerCase().startsWith(this.verifiedAddress.toLowerCase());
+                    if (!keepVerified) {
+                        this._clearCoords(false);
+                        this._setStatus('warn', 'Адрес изменён — выберите вариант из списка, нажмите «Найти» или укажите точку на карте');
+                    }
+                }
+
+                clearTimeout(this.debounceTimer);
+                if (current.length < 3) {
+                    this._hideDropdown();
+                    return;
+                }
+                this.debounceTimer = setTimeout(() => {
+                    this.searchAddress(current, false);
+                }, 400);
+            });
+
+            this.addressInput.addEventListener('keydown', (e) => {
+                if (!this.dropdown || this.dropdown.style.display === 'none' || this.results.length === 0) {
+                    if (e.key === 'Enter' && e.target === this.addressInput) {
+                        // Если пользователь нажал Enter в поле адреса без выбранных координат — ищем адрес вместо преждевременной отправки формы
+                        const hasCoords = this.latInput && this.lngInput && isValidCoord(this.latInput.value, this.lngInput.value);
+                        if (!hasCoords && this.addressInput.value.trim().length >= 3) {
+                            e.preventDefault();
+                            this.searchAddress(this.addressInput.value.trim(), false);
+                        }
+                    }
+                    return;
+                }
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    this.activeIndex = (this.activeIndex + 1) % this.results.length;
+                    this._highlightActive();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    this.activeIndex = (this.activeIndex - 1 + this.results.length) % this.results.length;
+                    this._highlightActive();
+                } else if (e.key === 'Enter') {
+                    if (this.activeIndex >= 0 && this.results[this.activeIndex]) {
+                        e.preventDefault();
+                        this.selectCandidate(this.results[this.activeIndex]);
+                    }
+                } else if (e.key === 'Escape') {
+                    this._hideDropdown();
+                }
+            });
+
+            if (this.searchBtn) {
+                this.searchBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const q = this.addressInput.value.trim();
+                    if (q.length < 2) {
+                        this._setStatus('warn', 'Введите адрес для поиска (минимум 2 символа)');
+                        this.addressInput.focus();
+                        return;
+                    }
+                    this.searchAddress(q, true);
+                });
+            }
+
+            if (this.clearBtn) {
+                this.clearBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this._clearCoords(true);
+                    this._setStatus('idle', 'Точка на карте сброшена. Выберите адрес или кликните по карте.');
+                });
+            }
+
+            if (this.countrySelect) {
+                this.countrySelect.addEventListener('change', () => {
+                    const q = this.addressInput.value.trim();
+                    if (q.length >= 3) {
+                        this.searchAddress(q, false);
+                    }
+                });
+            }
+
+            document.addEventListener('click', (e) => {
+                if (!this.dropdown) return;
+                if (e.target !== this.addressInput && !this.dropdown.contains(e.target) && e.target !== this.searchBtn) {
+                    this._hideDropdown();
+                }
+            });
+        }
+
+        async searchAddress(query, autoSelectIfSingle) {
+            if (this.searchController) {
+                this.searchController.abort();
+            }
+            this.searchController = new AbortController();
+
+            const country = this.countrySelect ? this.countrySelect.value : '';
+            const params = new URLSearchParams({
+                action: 'search',
+                q: query,
+                country: country,
+                limit: '6',
+            });
+
+            this._setStatus('loading', 'Поиск адреса...');
+            try {
+                const res = await fetch(`${this.geocodeUrl}?${params.toString()}`, {
+                    signal: this.searchController.signal,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    this._setStatus('error', data.error || 'Ошибка геокодирования');
+                    this._hideDropdown();
+                    return;
+                }
+
+                this.results = Array.isArray(data.results) ? data.results : [];
+                this.activeIndex = -1;
+
+                if (this.results.length === 0) {
+                    this._renderEmptyDropdown();
+                    this._setStatus('warn', 'Адрес не найден. Уточните город/улицу или кликните точку прямо на карте.');
+                    return;
+                }
+
+                if (autoSelectIfSingle && this.results.length === 1) {
+                    this.selectCandidate(this.results[0]);
+                    return;
+                }
+
+                this._renderDropdown();
+                this._setStatus('idle', `Найдено вариантов: ${this.results.length}. Выберите нужный адрес из списка.`);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                this._setStatus('error', 'Не удалось выполнить поиск адреса. Вы можете поставить точку на карте вручную.');
+            }
+        }
+
+        _renderDropdown() {
+            if (!this.dropdown) return;
+            this.dropdown.innerHTML = '';
+            this.results.forEach((item, idx) => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'geo-suggestion-item';
+                row.dataset.index = String(idx);
+                row.innerHTML =
+                    `<div class="geo-suggestion-main">` +
+                        `<span class="geo-suggestion-badge">${escapeHtml(item.type_label || 'Адрес')}</span>` +
+                        `<span class="geo-suggestion-short">${escapeHtml(item.short_name || item.display_name)}</span>` +
+                    `</div>` +
+                    `<div class="geo-suggestion-full">${escapeHtml(item.display_name)}</div>`;
+                row.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    this.selectCandidate(item);
+                });
+                this.dropdown.appendChild(row);
+            });
+            this.dropdown.style.display = 'block';
+        }
+
+        _renderEmptyDropdown() {
+            if (!this.dropdown) return;
+            this.dropdown.innerHTML = '<div class="geo-suggestion-empty">Совпадений не найдено. Попробуйте указать город или выберите точку прямо на карте.</div>';
+            this.dropdown.style.display = 'block';
+        }
+
+        _highlightActive() {
+            if (!this.dropdown) return;
+            const items = this.dropdown.querySelectorAll('.geo-suggestion-item');
+            items.forEach((el, idx) => {
+                el.classList.toggle('active', idx === this.activeIndex);
+            });
+        }
+
+        _hideDropdown() {
+            if (this.dropdown) {
+                this.dropdown.style.display = 'none';
+            }
+            this.activeIndex = -1;
+        }
+
+        selectCandidate(item) {
+            if (!item || !isValidCoord(item.lat, item.lng)) return;
+            const chosenText = item.short_name || item.display_name;
+            this.addressInput.value = chosenText;
+            this.verifiedAddress = chosenText;
+            this._setCoords(item.lat, item.lng);
+            const zoom = item.has_house_number ? 17 : 15;
+            this._placeMarker(item.lat, item.lng, zoom, true);
+            this._hideDropdown();
+            this._setStatus('verified', this._coordLabel(item.lat, item.lng));
+        }
+
+        _handlePinMoved(lat, lng, doReverse) {
+            const rLat = Number(Number(lat).toFixed(7));
+            const rLng = Number(Number(lng).toFixed(7));
+            this._setCoords(rLat, rLng);
+            this._placeMarker(rLat, rLng, Math.max(this.map ? this.map.getZoom() : 16, 15), false);
+            this._hideDropdown();
+
+            if (doReverse) {
+                this._reverseGeocode(rLat, rLng);
+            }
+        }
+
+        async _reverseGeocode(lat, lng) {
+            if (this.reverseController) {
+                this.reverseController.abort();
+            }
+            this.reverseController = new AbortController();
+
+            this._setStatus('loading', `Определение адреса для ${lat.toFixed(6)}, ${lng.toFixed(6)}...`);
+            try {
+                const params = new URLSearchParams({
+                    action: 'reverse',
+                    lat: lat.toFixed(7),
+                    lng: lng.toFixed(7),
+                });
+                const res = await fetch(`${this.geocodeUrl}?${params.toString()}`, {
+                    signal: this.reverseController.signal,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                });
+                const data = await res.json();
+                if (res.ok && data.ok && data.result) {
+                    const addr = data.result.short_name || data.result.display_name;
+                    if (addr) {
+                        this.addressInput.value = addr;
+                        this.verifiedAddress = addr;
+                    }
+                    this._setStatus('verified', this._coordLabel(lat, lng) + ' (уточнено по карте)');
+                } else {
+                    this._setStatus('verified', this._coordLabel(lat, lng) + ' (точка на карте сохранена)');
+                }
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                this._setStatus('verified', this._coordLabel(lat, lng) + ' (точка на карте сохранена)');
+            }
+        }
+
+        _placeMarker(lat, lng, zoom, fly) {
+            if (!this.map || !global.L) return;
+            const latLng = [lat, lng];
+            if (!this.marker) {
+                this.marker = global.L.marker(latLng, { draggable: true }).addTo(this.map);
+                this.marker.on('dragend', (ev) => {
+                    const pos = ev.target.getLatLng();
+                    this._handlePinMoved(pos.lat, pos.lng, true);
+                });
+            } else {
+                this.marker.setLatLng(latLng);
+            }
+            if (fly) {
+                this.map.flyTo(latLng, zoom || 16, { duration: 0.6 });
+            } else {
+                this.map.setView(latLng, zoom || this.map.getZoom());
+            }
+        }
+
+        _setCoords(lat, lng) {
+            if (this.latInput) this.latInput.value = Number(lat).toFixed(7);
+            if (this.lngInput) this.lngInput.value = Number(lng).toFixed(7);
+        }
+
+        _clearCoords(removeMarker) {
+            if (this.latInput) this.latInput.value = '';
+            if (this.lngInput) this.lngInput.value = '';
+            this.verifiedAddress = '';
+            if (removeMarker && this.marker && this.map) {
+                this.map.removeLayer(this.marker);
+                this.marker = null;
+            }
+        }
+
+        _coordLabel(lat, lng) {
+            return `✓ Координаты подтверждены: ${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)} (метку можно перетащить)`;
+        }
+
+        _setStatus(type, message) {
+            if (!this.statusEl) return;
+            this.statusEl.className = `geo-status geo-status--${type}`;
+            this.statusEl.textContent = message;
+        }
+
+        /**
+         * Программно задать адрес и координаты (например, при открытии модального окна редактирования).
+         */
+        setLocation(lat, lng, address) {
+            this._hideDropdown();
+            if (this.addressInput && address !== undefined) {
+                this.addressInput.value = address || '';
+            }
+            if (isValidCoord(lat, lng)) {
+                const nLat = Number(lat);
+                const nLng = Number(lng);
+                this.verifiedAddress = (address || '').trim();
+                this._setCoords(nLat, nLng);
+                this._placeMarker(nLat, nLng, 16, false);
+                this._setStatus('verified', this._coordLabel(nLat, nLng));
+            } else {
+                this._clearCoords(true);
+                if (this.map) {
+                    this.map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+                }
+                if (address && address.trim().length >= 3) {
+                    this._setStatus('warn', 'У этого клиента ещё не сохранены координаты. Нажмите «Найти на карте» и выберите точный адрес.');
+                } else {
+                    this._setStatus('idle', 'Введите адрес и выберите подсказку или кликните по карте');
+                }
+            }
+            this.invalidate();
+        }
+
+        invalidate() {
+            if (this.map) {
+                setTimeout(() => {
+                    this.map.invalidateSize();
+                    if (this.marker) {
+                        this.map.panTo(this.marker.getLatLng());
+                    }
+                }, 150);
+            }
+        }
+    }
+
+    /**
+     * Обзорная карта всех клиентов по сохранённым координатам из БД (без повторного геокодирования при загрузке).
+     */
+    class ClientOverviewMap {
+        constructor(options) {
+            this.mapEl = typeof options.mapEl === 'string'
+                ? document.querySelector(options.mapEl)
+                : options.mapEl;
+            this.clients = Array.isArray(options.clients) ? options.clients : [];
+            this.onEditClick = typeof options.onEditClick === 'function' ? options.onEditClick : null;
+            this.markersById = new Map();
+            this.map = null;
+
+            if (!this.mapEl) return;
+            this._init();
+        }
+
+        _init() {
+            if (!global.L) {
+                this.mapEl.innerHTML = '<div style="padding:16px;color:#721c24;background:#f8d7da;border-radius:6px;">Не удалось загрузить библиотеку карты Leaflet.</div>';
+                return;
+            }
+            this.map = global.L.map(this.mapEl, {
+                center: DEFAULT_CENTER,
+                zoom: DEFAULT_ZOOM,
+            });
+            createTileLayer().addTo(this.map);
+
+            const bounds = [];
+            this.clients.forEach((client) => {
+                if (!isValidCoord(client.latitude, client.longitude)) {
+                    return;
+                }
+                const lat = Number(client.latitude);
+                const lng = Number(client.longitude);
+                const marker = global.L.marker([lat, lng]).addTo(this.map);
+                marker.bindPopup(this._buildPopup(client));
+                this.markersById.set(String(client.id), marker);
+                bounds.push([lat, lng]);
+            });
+
+            if (bounds.length === 1) {
+                this.map.setView(bounds[0], 15);
+            } else if (bounds.length > 1) {
+                this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+            }
+        }
+
+        _buildPopup(client) {
+            const lines = [];
+            lines.push(`<div class="geo-popup">`);
+            lines.push(`<div class="geo-popup-title">${escapeHtml(client.name || 'Клиент')}</div>`);
+            if (client.phone) {
+                lines.push(`<div class="geo-popup-row"><strong>Тел.:</strong> ${escapeHtml(client.phone)}</div>`);
+            }
+            if (client.address) {
+                lines.push(`<div class="geo-popup-row"><strong>Адрес:</strong> ${escapeHtml(client.address)}</div>`);
+            }
+            if (client.provider) {
+                lines.push(`<div class="geo-popup-row"><strong>Провайдер:</strong> ${escapeHtml(client.provider)}</div>`);
+            }
+            if (client.company) {
+                lines.push(`<div class="geo-popup-row"><strong>Компания:</strong> ${escapeHtml(client.company)}</div>`);
+            }
+            if (client.engineer_visit_fee && Number(client.engineer_visit_fee) > 0) {
+                lines.push(`<div class="geo-popup-row geo-popup-fee"><strong>Выезд инженера:</strong> ${Number(client.engineer_visit_fee).toFixed(2)} €</div>`);
+            }
+            if (client.editUrl) {
+                lines.push(`<div class="geo-popup-actions"><a href="${escapeHtml(client.editUrl)}">Редактировать</a></div>`);
+            }
+            lines.push(`</div>`);
+            return lines.join('');
+        }
+
+        focusClient(clientId) {
+            const marker = this.markersById.get(String(clientId));
+            if (!marker || !this.map) return false;
+            this.mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => {
+                this.map.invalidateSize();
+                this.map.flyTo(marker.getLatLng(), 16, { duration: 0.7 });
+                marker.openPopup();
+            }, 250);
+            return true;
+        }
+
+        invalidate() {
+            if (this.map) {
+                setTimeout(() => this.map.invalidateSize(), 150);
+            }
+        }
+    }
+
+    global.AddressMapPicker = AddressMapPicker;
+    global.ClientOverviewMap = ClientOverviewMap;
+})(window);

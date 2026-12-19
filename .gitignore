@@ -1,0 +1,30 @@
+# Local configuration with database & provider credentials (NEVER commit!)
+config/local.php
+config/*.local.php
+install.lock
+.env
+.env.*
+!.env.example
+
+# Uploaded client invoices, bank statements, and private documents
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+
+# Cache, cookies, logs, temporary files
+cache/
+tmp/
+*.cookie
+*.cookies
+*.log
+*.tmp
+
+# Composer dependencies
+vendor/
+
+# IDE & OS metadata
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
