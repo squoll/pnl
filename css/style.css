@@ -1,294 +1,350 @@
-.auth-form {
-    max-width: 400px;
-    margin: 50px auto;
-    padding: 30px;
-    background: #fff;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+/* ==========================================================================
+   Dark Luxury Glassmorphism Theme — Shared Tokens & Auth Pages (css/style.css)
+   Midnight Ocean-Navy + Ocean Teal + Champagne Gold
+   ========================================================================== */
+:root {
+    --bg-base: #060B11;
+    --bg-deep: #0A141E;
+    --bg-glass-shell: rgba(10, 19, 29, 0.76);
+    --bg-sidebar: rgba(8, 16, 25, 0.88);
+    --bg-card: rgba(16, 29, 43, 0.72);
+    --bg-card-hover: rgba(20, 36, 52, 0.86);
+    --bg-card-subtle: rgba(12, 23, 35, 0.62);
+    --bg-input: rgba(8, 16, 26, 0.80);
+
+    --border-glass: rgba(255, 255, 255, 0.10);
+    --border-glass-top: rgba(148, 185, 200, 0.18);
+    --border-glass-strong: rgba(255, 255, 255, 0.18);
+
+    --shadow-glass: 0 10px 28px rgba(0, 0, 0, 0.36);
+    --shadow-glass-hover: 0 16px 38px rgba(0, 0, 0, 0.48);
+    --shadow-shell: 0 24px 64px rgba(0, 0, 0, 0.56);
+
+    --accent-teal: #2DD4BF;
+    --accent-teal-deep: #14B8A6;
+    --accent-teal-glow: rgba(45, 212, 191, 0.24);
+    --accent-teal-soft: rgba(45, 212, 191, 0.14);
+
+    --accent-gold: #D4AF6A;
+    --accent-gold-light: #E7C98A;
+    --accent-gold-soft: rgba(212, 175, 106, 0.16);
+
+    --accent-blue: #3B82F6;
+    --accent-blue-soft: rgba(59, 130, 246, 0.16);
+    --accent-emerald: #34D399;
+    --accent-emerald-soft: rgba(52, 211, 153, 0.15);
+    --accent-coral: #F87171;
+    --accent-coral-soft: rgba(248, 113, 113, 0.15);
+    --accent-amber: #EAB308;
+
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+
+    --radius-shell: 22px;
+    --radius-card: 16px;
+    --radius-control: 11px;
+    --radius-pill: 9999px;
 }
 
-input {
-    width: 100%;
-    padding: 10px;
-    margin: 10px 0;
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
 }
 
-button {
-    width: 100%;
-    padding: 10px;
-    background: #007bff;
-    color: white;
-    border: none;
-    cursor: pointer;
+html {
+    color-scheme: dark;
 }
 
-.error {
-    color: red;
-    margin-bottom: 10px;
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    color: var(--text-primary);
+    background-color: var(--bg-base);
+    background-image:
+        radial-gradient(ellipse 80% 55% at 12% 8%, rgba(20, 75, 83, 0.42), transparent 60%),
+        radial-gradient(ellipse 65% 50% at 88% 12%, rgba(201, 169, 110, 0.16), transparent 58%),
+        radial-gradient(ellipse 70% 55% at 82% 88%, rgba(13, 45, 54, 0.48), transparent 62%),
+        radial-gradient(ellipse 60% 45% at 18% 92%, rgba(229, 201, 142, 0.11), transparent 55%),
+        linear-gradient(145deg, #060B11 0%, #0A141E 52%, #07111A 100%);
+    background-attachment: fixed;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
 }
 
-.login-page {
-    background: #f1f1f1;
+/* Тонкие флюидные океанские и золотые волны на фоне */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.72;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='t1' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23144B53' stop-opacity='0.34'/%3E%3Cstop offset='60%25' stop-color='%230D2D36' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23060B11' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g1' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23C9A96E' stop-opacity='0'/%3E%3Cstop offset='50%25' stop-color='%23E5C98E' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%23C9A96E' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='t2' x1='100%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%232DD4BF' stop-opacity='0.10'/%3E%3Cstop offset='55%25' stop-color='%23144B53' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%230A141E' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,260 C320,160 540,360 920,250 C1240,160 1440,260 1600,210 L1600,0 L0,0 Z' fill='url(%23t1)'/%3E%3Cpath d='M0,690 C280,580 560,760 960,640 C1280,545 1460,650 1600,600 L1600,900 L0,900 Z' fill='url(%23t2)'/%3E%3Cpath d='M-50,310 C340,200 680,410 1080,270 C1340,180 1490,260 1650,220' fill='none' stroke='url(%23g1)' stroke-width='2'/%3E%3Cpath d='M-50,650 C360,540 720,730 1120,610 C1360,540 1500,610 1650,570' fill='none' stroke='url(%23g1)' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+
+body > * {
+    position: relative;
+    z-index: 1;
+}
+
+a {
+    color: var(--accent-teal);
+}
+
+a:hover {
+    color: #5EEAD4;
+}
+
+/* ==========================================================================
+   Страницы авторизации и регистрации (index.php, login.php, register.php)
+   ========================================================================== */
+.login-page,
+body.login-page {
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 24px 16px;
 }
 
+.container,
 .login-container {
+    width: 100%;
+    max-width: 420px;
+    margin: 56px auto;
     padding: 20px;
-    max-width: 320px;
-    width: 100%;
 }
 
-.login-box {
-    background: #fff;
-    padding: 26px 24px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.13);
-}
-
-.login-box h1 {
-    margin: 0 0 24px;
-    font-size: 20px;
-    font-weight: 400;
-    text-align: center;
-}
-
-.form-group {
-    margin-bottom: 16px;
-}
-
-.form-group label {
-    font-size: 14px;
-    color: #23282d;
-    display: block;
-    margin-bottom: 3px;
-}
-
-.form-group input {
-    width: 100%;
-    padding: 3px 10px;
-    font-size: 16px;
-    line-height: 1.33333333;
-    border: 1px solid #ddd;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,.07);
-    background-color: #fff;
-    color: #32373c;
-    box-sizing: border-box;
-}
-
-.form-group button,
-.form-group input[type="submit"] {
-    background-color: #0073aa;
-    color: #fff !important;
-    padding: 10px 20px;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    width: 100%;
-    font-size: 15px;
-    margin-top: 15px;
-    display: block;
-}
-
-.form-group button:hover,
-.form-group input[type="submit"]:hover {
-    background-color: #005c8a;
-}
-
-.error-message {
-    color: #721c24;
-    background-color: #f8d7da;
-    border: 1px solid #f5c6cb;
-    padding: 10px;
-    margin-bottom: 15px;
-    border-radius: 4px;
-    text-align: center;
-}
-
-/* Добавляем стили для логотипа на странице логина */
-.login-logo {
-    text-align: center;
-    margin: 20px auto 30px;
-    padding: 10px;
-}
-
-.login-logo-img {
-    max-width: 200px;
-    height: auto;
+.login-page .container,
+.login-page .login-container {
     margin: 0 auto;
-    display: block;
 }
 
-/* Стили для кнопки входа */
-.btn-login {
-    background-color: #0073aa; /* цвет как в WordPress */
-    color: #fff;
-    padding: 10px 20px;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    width: 100%;
-    font-size: 15px;
-    margin-top: 15px;
-}
-
-.btn-login:hover {
-    background-color: #005c8a;
-}
-
-/* Стили для полей ввода */
-.form-control {
-    width: 100%;
-    padding: 8px 12px;
-    margin-bottom: 15px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-}
-
-/* Общие стили для страницы логина */
-body.login-page {
-    background: #f1f1f1;
-    font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;
-}
-
-/* Общие стили для логотипа на всех страницах */
 .login-logo,
 .site-logo {
     text-align: center;
-    margin: 20px auto 30px;
-    padding: 10px;
+    margin: 0 auto 24px;
+    padding: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
 
 .login-logo-img,
 .site-logo-img {
-    max-width: 200px;
+    max-width: 190px;
     height: auto;
-    margin: 0 auto;
     display: block;
+    margin: 0 auto;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
 }
 
-/* Стили для формы логина */
+.auth-form,
+.login-box,
 .login-form {
-    max-width: 400px;
-    margin: 20px auto;
-    padding: 30px;
-    background: #fff;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-}
-
-/* Стили для кнопок */
-.btn,
-input[type="submit"] {
-    background-color: #0073aa;
-    color: #fff !important;
-    padding: 10px 20px;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
     width: 100%;
-    font-size: 15px;
-    margin-top: 15px;
-    display: block;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 32px 28px;
+    background: var(--bg-card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-glass);
+    border-top-color: var(--border-glass-top);
+    border-radius: var(--radius-shell);
+    box-shadow: var(--shadow-shell);
 }
 
-.btn:hover,
-input[type="submit"]:hover {
-    background-color: #005c8a;
-}
-
-/* Стили для пол��й ввода */
-input[type="text"],
-input[type="password"] {
-    width: 100%;
-    padding: 8px 12px;
-    margin-bottom: 15px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-}
-
-/* Стили для страницы логина */
-body {
-    background: #f1f1f1;
-    font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;
-}
-
-/* Обновляем стили для контейнера логотипа */
-.site-logo {
+.login-box h1,
+.login-form h1,
+.auth-form h1,
+.text-center {
+    margin: 0 0 22px;
+    font-size: 24px;
+    font-weight: 700;
     text-align: center;
-    width: 100%;
-    margin: 20px auto 30px;
-    padding: 10px;
-    display: flex;
-    justify-content: center;
-    position: relative;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
 }
 
-.site-logo-img {
-    max-width: 200px;
-    height: auto;
-    display: block;
-    margin: 0 auto;
+.auth-subtitle {
+    margin: -14px 0 22px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--text-secondary);
 }
 
-/* Обновляем стили для формы, чтобы она была под логотипом */
 .form-container {
-    max-width: 400px;
+    max-width: 420px;
     margin: 0 auto;
-    padding: 20px;
+    padding: 16px;
     clear: both;
 }
 
 .form-group {
-    margin-bottom: 15px;
+    margin-bottom: 16px;
     width: 100%;
 }
 
-/* Остальные стили остаются без изменений */
-.form-group button,
+.form-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 6px;
+}
+
+.form-control,
+.form-group input[type="text"],
+.form-group input[type="password"],
+.form-group input[type="email"],
+.form-group input[type="number"],
+.form-group input[type="date"],
+.form-group input[type="url"],
+.form-group input[type="tel"],
+.form-group input[type="file"],
+.form-group select,
+.form-group textarea,
+.login-form input,
+.auth-form input,
+.login-box input {
+    width: 100%;
+    padding: 11px 14px;
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    background: var(--bg-input);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-control);
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.form-control::placeholder,
+.form-group input::placeholder,
+.form-group textarea::placeholder,
+.login-form input::placeholder,
+.auth-form input::placeholder {
+    color: var(--text-muted);
+}
+
+.form-control:focus,
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.login-form input:focus,
+.auth-form input:focus,
+.login-box input:focus {
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+    background: rgba(10, 21, 34, 0.94);
+}
+
+.btn,
+.btn-login,
+.auth-form button,
+.login-box button,
+.login-form button,
+.form-group button[type="submit"],
 .form-group input[type="submit"] {
-    background-color: #0073aa;
-    color: #fff !important;
-    padding: 10px 20px;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
     width: 100%;
-    font-size: 15px;
-    margin-top: 15px;
-    display: block;
+    padding: 11px 20px;
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #052220 !important;
+    background: linear-gradient(135deg, var(--accent-teal) 0%, #38BDF8 100%);
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(45, 212, 191, 0.24);
+    transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
-.container {
-    max-width: 400px;
-    margin: 50px auto;
+.btn:hover,
+.btn-login:hover,
+.auth-form button:hover,
+.login-box button:hover,
+.login-form button:hover,
+.form-group button[type="submit"]:hover,
+.form-group input[type="submit"]:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 26px rgba(45, 212, 191, 0.34);
 }
 
-.site-logo {
+.error {
+    color: var(--accent-coral);
+    margin-bottom: 12px;
+    font-size: 13.5px;
+}
+
+.error-message {
+    color: #FECACA;
+    background: var(--accent-coral-soft);
+    border: 1px solid rgba(248, 113, 113, 0.32);
+    padding: 11px 14px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-control);
     text-align: center;
-    margin-bottom: 30px;
+    font-size: 13.5px;
 }
 
-.site-logo-img {
-    max-width: 200px;
-    height: auto;
-    margin: 0 auto;
-    display: block;
-}
-
-.login-form {
-    background: #fff;
-    padding: 30px;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-}
-
-.text-center {
+.success-message {
+    color: #A7F3D0;
+    background: var(--accent-emerald-soft);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    padding: 11px 14px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-control);
     text-align: center;
-    margin-top: 0;
-    margin-bottom: 25px;
-    font-size: 24px;
-    color: #333;
+    font-size: 13.5px;
 }
-  
+
+.auth-footer-links {
+    margin-top: 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.auth-footer-links a {
+    color: var(--accent-gold-light);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.auth-footer-links a:hover {
+    text-decoration: underline;
+}
+
+/* Темные скроллбары */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(6, 11, 17, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(45, 212, 191, 0.42);
+}

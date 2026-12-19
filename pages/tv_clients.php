@@ -415,15 +415,25 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
     <title>Управление TV-клиентами</title>
     <link rel="stylesheet" href="../css/admin.css">
 </head>
-<body style="padding: 20px;">
+<body class="tv-standalone-body">
 <?php endif; ?>
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
 <style>
+    .tv-standalone-body {
+        margin: 0;
+        padding: 24px;
+        min-height: 100vh;
+        background:
+            radial-gradient(ellipse 80% 55% at 15% 10%, rgba(20, 75, 83, 0.36), transparent 60%),
+            radial-gradient(ellipse 60% 45% at 88% 12%, rgba(201, 169, 110, 0.16), transparent 55%),
+            linear-gradient(160deg, var(--bg-base, #060B11) 0%, var(--bg-deep, #0A141E) 100%);
+        color: var(--text-primary, #F8FAFC);
+    }
     .tv-clients-page {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-        color: #1f2937;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+        color: var(--text-primary, #F8FAFC);
     }
     .tv-clients-page * {
         box-sizing: border-box;
@@ -434,80 +444,131 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
         justify-content: space-between;
         align-items: center;
         gap: 12px;
-        margin-bottom: 18px;
+        margin-bottom: 22px;
     }
     .tv-page-header h1 {
         margin: 0;
-        font-size: 24px;
-        color: #111827;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary, #F8FAFC);
+    }
+    .tv-title-gold {
+        background: linear-gradient(135deg, #D4AF6A 0%, #E7C98A 60%, #F5DFB0 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
     }
     .tv-metrics-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
         gap: 16px;
         margin-bottom: 22px;
     }
     .tv-metric-card {
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 10px;
-        padding: 16px 18px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
-        border-left: 4px solid #0073aa;
+        position: relative;
+        overflow: hidden;
+        background: var(--bg-card, rgba(16, 29, 43, 0.72));
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+        border-top: 1px solid rgba(148, 185, 200, 0.20);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+        transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .tv-metric-card:hover {
+        transform: translateY(-2px);
+        background: var(--bg-card-hover, rgba(20, 36, 52, 0.86));
+    }
+    .tv-metric-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, rgba(59, 130, 246, 0.85), rgba(45, 212, 191, 0.35));
+    }
+    .tv-metric-card--sub::before {
+        background: linear-gradient(90deg, #2DD4BF, #14B8A6);
     }
     .tv-metric-card--sub {
-        border-left-color: #2563eb;
+        border-color: rgba(45, 212, 191, 0.24);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(94, 234, 212, 0.16);
     }
     .tv-metric-card--engineer {
-        border-left-color: #059669;
-        background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
+        background: linear-gradient(135deg, rgba(212, 175, 106, 0.16) 0%, rgba(16, 29, 43, 0.82) 100%);
+        border-color: rgba(212, 175, 106, 0.36);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 0 24px rgba(212, 175, 106, 0.10);
     }
-    .tv-metric-card--total {
-        border-left-color: #7c3aed;
+    .tv-metric-card--engineer::before {
+        background: linear-gradient(90deg, #D4AF6A, #E7C98A);
+    }
+    .tv-metric-card--total::before {
+        background: linear-gradient(90deg, #3B82F6, #2DD4BF);
     }
     .tv-metric-label {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 600;
-        color: #4b5563;
-        margin-bottom: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-secondary, #94A3B8);
+        margin-bottom: 8px;
+    }
+    .tv-metric-card--engineer .tv-metric-label {
+        color: #E7C98A;
     }
     .tv-metric-value {
-        font-size: 26px;
+        font-size: 27px;
         font-weight: 700;
-        color: #111827;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-primary, #F8FAFC);
         line-height: 1.2;
     }
+    .tv-metric-card--sub .tv-metric-value {
+        color: #2DD4BF;
+    }
     .tv-metric-card--engineer .tv-metric-value {
-        color: #047857;
+        color: #E7C98A;
+        text-shadow: 0 0 18px rgba(212, 175, 106, 0.25);
     }
     .tv-metric-sub {
         font-size: 12px;
-        color: #6b7280;
-        margin-top: 6px;
+        color: var(--text-muted, #64748B);
+        margin-top: 8px;
+    }
+    .tv-metric-card--engineer .tv-metric-sub {
+        color: rgba(231, 201, 138, 0.78);
     }
     .tv-alert {
-        margin: 12px 0;
-        padding: 12px 16px;
-        border-radius: 8px;
+        margin: 12px 0 18px;
+        padding: 13px 16px;
+        border-radius: 12px;
         font-weight: 500;
+        backdrop-filter: blur(12px);
     }
     .tv-alert--success {
-        background: #dcfce7;
-        color: #166534;
-        border: 1px solid #bbf7d0;
+        background: rgba(52, 211, 153, 0.14);
+        color: #6EE7B7;
+        border: 1px solid rgba(52, 211, 153, 0.34);
     }
     .tv-alert--error {
-        background: #fee2e2;
-        color: #991b1b;
-        border: 1px solid #fecaca;
+        background: rgba(248, 113, 113, 0.14);
+        color: #FCA5A5;
+        border: 1px solid rgba(248, 113, 113, 0.34);
     }
     .tv-card {
-        background: #fff;
-        border: 1px solid #e5e7eb;
-        border-radius: 10px;
-        padding: 16px 18px;
+        background: var(--bg-card, rgba(16, 29, 43, 0.72));
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+        border-top: 1px solid rgba(148, 185, 200, 0.18);
+        border-radius: 16px;
+        padding: 18px 20px;
         margin-bottom: 20px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
     }
     .tv-card-header {
         display: flex;
@@ -515,12 +576,20 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
         justify-content: space-between;
         align-items: center;
         gap: 10px;
-        margin-bottom: 12px;
+        margin-bottom: 14px;
     }
     .tv-card-header h2 {
         margin: 0;
         font-size: 18px;
-        color: #111827;
+        font-weight: 600;
+        color: var(--text-primary, #F8FAFC);
+    }
+    .tv-muted-text {
+        font-size: 13px;
+        color: var(--text-secondary, #94A3B8);
+    }
+    .tv-muted-text strong {
+        color: var(--text-primary, #F8FAFC);
     }
     .tv-search-bar {
         display: flex;
@@ -528,64 +597,142 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
         gap: 10px;
         align-items: center;
         margin-bottom: 18px;
+        padding: 12px 14px;
+        background: var(--bg-card, rgba(16, 29, 43, 0.64));
+        border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.09));
+        border-radius: 14px;
     }
     .tv-search-bar input[type="text"] {
         flex: 1;
         min-width: 220px;
-        padding: 9px 12px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
+        padding: 10px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 11px;
         font-size: 14px;
+        background: var(--bg-input, rgba(8, 16, 26, 0.80));
+        color: var(--text-primary, #F8FAFC);
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .tv-search-bar input[type="text"]::placeholder {
+        color: var(--text-muted, #64748B);
+    }
+    .tv-search-bar input[type="text"]:focus {
+        border-color: #2DD4BF;
+        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+    }
+    .tv-visit-filter-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 9999px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #E7C98A;
+        background: rgba(212, 175, 106, 0.10);
+        border: 1px solid rgba(212, 175, 106, 0.26);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .tv-visit-filter-pill input[type="checkbox"] {
+        accent-color: #D4AF6A;
+        width: 15px;
+        height: 15px;
+        margin: 0;
     }
     .tv-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
-        padding: 9px 14px;
-        border: none;
-        border-radius: 6px;
-        font-size: 14px;
-        font-weight: 500;
+        padding: 9px 15px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        font-size: 13.5px;
+        font-weight: 600;
         cursor: pointer;
         text-decoration: none;
-        transition: background-color 0.2s, opacity 0.2s;
+        transition: all 0.2s ease;
     }
-    .tv-btn--primary { background: #0073aa; color: #fff; }
-    .tv-btn--primary:hover { background: #005c8a; }
-    .tv-btn--success { background: #059669; color: #fff; }
-    .tv-btn--success:hover { background: #047857; }
-    .tv-btn--warning { background: #d97706; color: #fff; }
-    .tv-btn--warning:hover { background: #b45309; }
-    .tv-btn--danger { background: #dc2626; color: #fff; }
-    .tv-btn--danger:hover { background: #b91c1c; }
-    .tv-btn--ghost { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
-    .tv-btn--ghost:hover { background: #e5e7eb; }
-    .tv-btn--sm { padding: 5px 10px; font-size: 12px; }
+    .tv-btn--primary {
+        background: linear-gradient(135deg, #14B8A6 0%, #2DD4BF 100%);
+        color: #042F2E;
+        box-shadow: 0 4px 16px rgba(45, 212, 191, 0.24);
+    }
+    .tv-btn--primary:hover {
+        filter: brightness(1.08);
+        box-shadow: 0 6px 22px rgba(45, 212, 191, 0.36);
+    }
+    .tv-btn--success {
+        background: linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%);
+        color: #042F2E;
+        box-shadow: 0 4px 16px rgba(45, 212, 191, 0.24);
+    }
+    .tv-btn--success:hover {
+        filter: brightness(1.08);
+    }
+    .tv-btn--warning {
+        background: rgba(212, 175, 106, 0.18);
+        color: #E7C98A;
+        border-color: rgba(212, 175, 106, 0.38);
+    }
+    .tv-btn--warning:hover {
+        background: rgba(212, 175, 106, 0.28);
+    }
+    .tv-btn--danger {
+        background: rgba(248, 113, 113, 0.16);
+        color: #FCA5A5;
+        border-color: rgba(248, 113, 113, 0.34);
+    }
+    .tv-btn--danger:hover {
+        background: rgba(248, 113, 113, 0.28);
+    }
+    .tv-btn--ghost {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-primary, #F8FAFC);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .tv-btn--ghost:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(45, 212, 191, 0.35);
+    }
+    .tv-btn--sm {
+        padding: 5px 10px;
+        font-size: 12px;
+        border-radius: 9px;
+    }
     .accordiontv {
-        background: #0073aa;
-        color: #fff;
+        background: linear-gradient(90deg, rgba(45, 212, 191, 0.22) 0%, rgba(56, 189, 248, 0.14) 100%);
+        color: var(--text-primary, #F8FAFC);
         cursor: pointer;
-        padding: 12px 16px;
-        border: none;
+        padding: 13px 18px;
+        border: 1px solid rgba(94, 234, 212, 0.38);
         text-align: left;
         font-size: 15px;
         font-weight: 600;
         width: 100%;
-        border-radius: 8px;
+        border-radius: 13px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        transition: background-color 0.2s;
+        box-shadow: 0 6px 20px rgba(45, 212, 191, 0.12);
+        transition: all 0.2s ease;
     }
-    .accordiontv:hover { background: #005c8a; }
+    .accordiontv:hover {
+        background: linear-gradient(90deg, rgba(45, 212, 191, 0.30) 0%, rgba(56, 189, 248, 0.20) 100%);
+        border-color: rgba(94, 234, 212, 0.60);
+    }
     .tv-panel {
         display: none;
-        background: #fff;
-        margin-top: 10px;
-        padding: 18px;
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
+        background: var(--bg-card, rgba(16, 29, 43, 0.78));
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        margin-top: 12px;
+        padding: 20px;
+        border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+        border-radius: 16px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
     }
     .tv-panel.open { display: block; }
     .tv-form-grid {
@@ -602,32 +749,48 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
     }
     .tv-form-group label {
         display: block;
-        margin-bottom: 5px;
-        font-size: 13px;
+        margin-bottom: 6px;
+        font-size: 12.5px;
         font-weight: 600;
-        color: #374151;
+        color: var(--text-secondary, #94A3B8);
     }
     .tv-form-group input,
     .tv-form-group select {
         width: 100%;
-        padding: 9px 11px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
+        padding: 10px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 11px;
         font-size: 14px;
-        background: #fff;
+        background: var(--bg-input, rgba(8, 16, 26, 0.80));
+        color: var(--text-primary, #F8FAFC);
+        color-scheme: dark;
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .tv-form-group input::placeholder {
+        color: var(--text-muted, #64748B);
+    }
+    .tv-form-group input:focus,
+    .tv-form-group select:focus {
+        border-color: #2DD4BF;
+        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+    }
+    .tv-form-group select option {
+        background: #0A141E;
+        color: #F8FAFC;
     }
     .tv-engineer-box {
         grid-column: 1 / -1;
-        background: #ecfdf5;
-        border: 1px solid #a7f3d0;
-        border-radius: 8px;
-        padding: 14px;
+        background: linear-gradient(135deg, rgba(212, 175, 106, 0.12) 0%, rgba(16, 29, 43, 0.65) 100%);
+        border: 1px solid rgba(212, 175, 106, 0.34);
+        border-radius: 14px;
+        padding: 16px;
     }
     .tv-engineer-box-title {
         font-size: 14px;
         font-weight: 700;
-        color: #065f46;
-        margin-bottom: 10px;
+        color: #E7C98A;
+        margin-bottom: 12px;
     }
     .geo-input-row {
         display: flex;
@@ -647,13 +810,15 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
     .geo-dropdown {
         display: none;
         position: absolute;
-        top: calc(100% + 4px);
+        top: calc(100% + 6px);
         left: 0;
         right: 0;
-        background: #fff;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+        background: rgba(10, 19, 29, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.58);
         z-index: 1200;
         max-height: 280px;
         overflow-y: auto;
@@ -662,81 +827,126 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
         display: block;
         width: 100%;
         text-align: left;
-        background: #fff;
+        background: transparent;
         border: none;
-        border-bottom: 1px solid #f1f5f9;
-        padding: 9px 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        padding: 10px 13px;
         cursor: pointer;
+        transition: background-color 0.15s;
     }
     .geo-suggestion-item:last-child { border-bottom: none; }
     .geo-suggestion-item:hover,
     .geo-suggestion-item.active {
-        background: #eff6ff;
+        background: rgba(45, 212, 191, 0.14);
     }
     .geo-suggestion-main {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 2px;
+        margin-bottom: 3px;
     }
     .geo-suggestion-badge {
         display: inline-block;
-        padding: 2px 6px;
+        padding: 2px 7px;
         font-size: 11px;
         font-weight: 600;
-        border-radius: 4px;
-        background: #dbeafe;
-        color: #1d4ed8;
+        border-radius: 9999px;
+        background: rgba(45, 212, 191, 0.18);
+        color: #5EEAD4;
+        border: 1px solid rgba(45, 212, 191, 0.30);
         flex-shrink: 0;
     }
     .geo-suggestion-short {
         font-size: 13px;
         font-weight: 600;
-        color: #111827;
+        color: var(--text-primary, #F8FAFC);
     }
     .geo-suggestion-full {
         font-size: 12px;
-        color: #6b7280;
+        color: var(--text-secondary, #94A3B8);
     }
     .geo-suggestion-empty {
-        padding: 10px 12px;
+        padding: 11px 13px;
         font-size: 13px;
-        color: #6b7280;
+        color: var(--text-secondary, #94A3B8);
     }
     .geo-status {
-        margin-top: 6px;
-        font-size: 12px;
-        padding: 6px 10px;
-        border-radius: 6px;
+        margin-top: 8px;
+        font-size: 12.5px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        border: 1px solid transparent;
     }
-    .geo-status--idle { background: #f3f4f6; color: #4b5563; }
-    .geo-status--loading { background: #eff6ff; color: #1d4ed8; }
-    .geo-status--verified { background: #dcfce7; color: #166534; font-weight: 600; }
-    .geo-status--warn { background: #fef3c7; color: #92400e; }
-    .geo-status--error { background: #fee2e2; color: #991b1b; }
+    .geo-status--idle { background: rgba(255, 255, 255, 0.05); color: #94A3B8; border-color: rgba(255, 255, 255, 0.08); }
+    .geo-status--loading { background: rgba(45, 212, 191, 0.12); color: #5EEAD4; border-color: rgba(45, 212, 191, 0.28); }
+    .geo-status--verified { background: rgba(52, 211, 153, 0.14); color: #6EE7B7; border-color: rgba(52, 211, 153, 0.32); font-weight: 600; }
+    .geo-status--warn { background: rgba(234, 179, 8, 0.14); color: #FDE047; border-color: rgba(234, 179, 8, 0.32); }
+    .geo-status--error { background: rgba(248, 113, 113, 0.14); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.32); }
     .geo-map-box {
         width: 100%;
         height: 270px;
-        margin-top: 8px;
-        border-radius: 8px;
-        border: 1px solid #d1d5db;
+        margin-top: 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #0A141E;
+        overflow: hidden;
         z-index: 1;
     }
     .geo-overview-map {
         width: 100%;
         height: 360px;
-        border-radius: 8px;
-        border: 1px solid #d1d5db;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #0A141E;
+        overflow: hidden;
         z-index: 1;
     }
-    .geo-popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #111827; }
-    .geo-popup-row { font-size: 12px; margin-bottom: 2px; color: #374151; }
-    .geo-popup-fee { color: #047857; font-weight: 600; }
+    /* Тёмная тема для элементов Leaflet */
+    .geo-map-dark .leaflet-tile-pane {
+        filter: brightness(0.84) contrast(1.06) saturate(0.86);
+    }
+    .geo-map-dark .leaflet-control-zoom a {
+        background: rgba(10, 19, 29, 0.90) !important;
+        color: #F8FAFC !important;
+        border-color: rgba(255, 255, 255, 0.14) !important;
+        backdrop-filter: blur(10px);
+    }
+    .geo-map-dark .leaflet-control-zoom a:hover {
+        background: rgba(20, 36, 52, 0.96) !important;
+        color: #2DD4BF !important;
+    }
+    .geo-map-dark .leaflet-control-attribution {
+        background: rgba(6, 11, 17, 0.78) !important;
+        color: #94A3B8 !important;
+    }
+    .geo-map-dark .leaflet-control-attribution a {
+        color: #2DD4BF !important;
+    }
+    .geo-map-dark .leaflet-popup-content-wrapper,
+    .geo-map-dark .leaflet-popup-tip {
+        background: rgba(10, 19, 29, 0.95) !important;
+        color: #F8FAFC !important;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .geo-map-dark .leaflet-popup-close-button {
+        color: #94A3B8 !important;
+    }
+    .geo-map-dark .leaflet-popup-close-button:hover {
+        color: #2DD4BF !important;
+    }
+    .geo-popup-title { font-weight: 700; font-size: 14px; margin-bottom: 5px; color: #F8FAFC; }
+    .geo-popup-row { font-size: 12px; margin-bottom: 3px; color: #CBD5E1; }
+    .geo-popup-row strong { color: #94A3B8; }
+    .geo-popup-fee { color: #E7C98A; font-weight: 600; }
+    .geo-popup-actions { margin-top: 8px; }
+    .geo-popup-actions a { color: #2DD4BF; font-weight: 600; text-decoration: none; }
+    .geo-popup-actions a:hover { text-decoration: underline; }
     .tv-table-wrap {
         overflow-x: auto;
-        background: #fff;
-        border: 1px solid #e5e7eb;
-        border-radius: 10px;
+        background: rgba(8, 16, 26, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
     }
     .tv-table {
         width: 100%;
@@ -745,61 +955,88 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
     }
     .tv-table th,
     .tv-table td {
-        padding: 10px 11px;
-        border-bottom: 1px solid #e5e7eb;
+        padding: 12px 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         text-align: left;
         vertical-align: top;
+        color: var(--text-primary, #F8FAFC);
     }
     .tv-table th {
-        background: #f8fafc;
-        color: #334155;
+        background: rgba(8, 16, 26, 0.72);
+        color: var(--text-secondary, #94A3B8);
+        font-size: 11.5px;
         font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
         white-space: nowrap;
     }
-    .tv-table tr:hover td {
-        background: #f9fafb;
+    .tv-table tr:last-child td {
+        border-bottom: none;
+    }
+    .tv-table tbody tr:hover td {
+        background: rgba(45, 212, 191, 0.05);
     }
     .sub-badge {
         display: inline-block;
-        padding: 3px 7px;
-        border-radius: 5px;
-        font-size: 12px;
+        padding: 3px 9px;
+        border-radius: 9999px;
+        font-size: 11.5px;
         font-weight: 600;
+        border: 1px solid transparent;
     }
-    .sub-badge--ok { background: #dcfce7; color: #166534; }
-    .sub-badge--warning { background: #fef3c7; color: #92400e; }
-    .sub-badge--expired { background: #fee2e2; color: #991b1b; }
-    .sub-badge--neutral { background: #f3f4f6; color: #4b5563; }
+    .sub-badge--ok { background: rgba(52, 211, 153, 0.14); color: #6EE7B7; border-color: rgba(52, 211, 153, 0.30); }
+    .sub-badge--warning { background: rgba(234, 179, 8, 0.15); color: #FDE047; border-color: rgba(234, 179, 8, 0.32); }
+    .sub-badge--expired { background: rgba(248, 113, 113, 0.15); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.32); }
+    .sub-badge--neutral { background: rgba(148, 163, 184, 0.14); color: #CBD5E1; border-color: rgba(148, 163, 184, 0.25); }
+    .tv-sub-price {
+        white-space: nowrap;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: #2DD4BF;
+    }
     .fee-badge {
         display: inline-block;
-        padding: 3px 8px;
-        border-radius: 6px;
+        padding: 4px 10px;
+        border-radius: 9999px;
         font-weight: 700;
-        background: #d1fae5;
-        color: #065f46;
+        font-variant-numeric: tabular-nums;
+        background: rgba(212, 175, 106, 0.18);
+        color: #E7C98A;
+        border: 1px solid rgba(212, 175, 106, 0.38);
         white-space: nowrap;
     }
     .fee-note {
-        font-size: 11px;
-        color: #4b5563;
-        margin-top: 3px;
-        max-width: 180px;
+        font-size: 11.5px;
+        color: var(--text-secondary, #94A3B8);
+        margin-top: 4px;
+        max-width: 190px;
+    }
+    .tv-empty-dash {
+        color: var(--text-muted, #64748B);
+    }
+    .tv-device-meta {
+        font-size: 12px;
+        color: var(--text-secondary, #94A3B8);
+        margin-top: 4px;
     }
     .tv-pass-mask {
-        font-family: monospace;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         letter-spacing: 1px;
+        color: #CBD5E1;
     }
     .tv-actions-col {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
     }
-    /* Модальное окно редактирования */
+    /* Модальное окно редактирования (тёмное стекло) */
     .tv-modal-backdrop {
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.55);
+        background: rgba(3, 7, 12, 0.76);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
         z-index: 2000;
         overflow-y: auto;
         padding: 24px 12px;
@@ -810,34 +1047,49 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
         justify-content: center;
     }
     .tv-modal {
-        background: #fff;
+        background: rgba(12, 23, 35, 0.95);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-top: 1px solid rgba(148, 185, 200, 0.22);
         width: 100%;
-        max-width: 820px;
-        border-radius: 12px;
-        padding: 20px 22px;
-        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+        max-width: 840px;
+        border-radius: 18px;
+        padding: 22px 24px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+        color: var(--text-primary, #F8FAFC);
     }
     .tv-modal-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        border-bottom: 1px solid #e5e7eb;
-        padding-bottom: 12px;
-        margin-bottom: 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding-bottom: 14px;
+        margin-bottom: 18px;
     }
     .tv-modal-header h3 {
         margin: 0;
-        font-size: 18px;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--text-primary, #F8FAFC);
     }
     .tv-modal-close {
-        background: transparent;
-        border: none;
-        font-size: 24px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        border-radius: 10px;
+        width: 34px;
+        height: 34px;
+        font-size: 22px;
         line-height: 1;
         cursor: pointer;
-        color: #6b7280;
+        color: #94A3B8;
+        transition: all 0.2s;
     }
-    .tv-modal-close:hover { color: #111827; }
+    .tv-modal-close:hover {
+        color: #F8FAFC;
+        border-color: rgba(45, 212, 191, 0.40);
+        background: rgba(45, 212, 191, 0.14);
+    }
     @media (max-width: 768px) {
         .geo-country-select { width: 100% !important; }
     }
@@ -845,7 +1097,7 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
 
 <div class="tv-clients-page">
     <div class="tv-page-header">
-        <h1>Управление TV-клиентами</h1>
+        <h1>Управление <span class="tv-title-gold">TV-клиентами</span></h1>
     </div>
 
     <?php if ($success_message !== null): ?>
@@ -886,7 +1138,7 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
             <input type="hidden" name="page" value="tv_clients">
         <?php endif; ?>
         <input type="text" name="search" value="<?= htmlspecialchars($search_query, ENT_QUOTES, 'UTF-8') ?>" placeholder="Поиск по имени, телефону, адресу, логину или примечанию">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap;">
+        <label class="tv-visit-filter-pill">
             <input type="checkbox" name="only_visits" value="1" <?= $only_visits ? 'checked' : '' ?>>
             Только с платным выездом
         </label>
@@ -1002,7 +1254,7 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
     <div class="tv-card">
         <div class="tv-card-header">
             <h2>Карта TV-клиентов</h2>
-            <span style="font-size:13px;color:#6b7280;">
+            <span class="tv-muted-text">
                 Отображаются сохранённые координаты из базы данных (на карте: <strong><?= $summary['mapped_clients'] ?></strong> из <strong><?= $summary['total_clients'] ?></strong>)
             </span>
         </div>
@@ -1078,8 +1330,8 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
                                         <span class="sub-badge <?= $rem['class'] ?>"><?= htmlspecialchars($rem['text'], ENT_QUOTES, 'UTF-8') ?></span>
                                     </div>
                                 </td>
-                                <td style="white-space:nowrap;font-weight:600;">
-                                    <?= $subPrice > 0 ? number_format($subPrice, 2, '.', ' ') . ' €' : '—' ?>
+                                <td class="tv-sub-price">
+                                    <?= $subPrice > 0 ? number_format($subPrice, 2, '.', ' ') . ' €' : '<span class="tv-empty-dash">—</span>' ?>
                                 </td>
                                 <td>
                                     <?php if ($visitFee > 0): ?>
@@ -1088,7 +1340,7 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
                                             <div class="fee-note"><?= htmlspecialchars($visitNote, ENT_QUOTES, 'UTF-8') ?></div>
                                         <?php endif; ?>
                                     <?php else: ?>
-                                        <span style="color:#9ca3af;">—</span>
+                                        <span class="tv-empty-dash">—</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -1096,9 +1348,9 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
                                     <div>
                                         <strong>Пароль:</strong>
                                         <span class="tv-pass-mask" data-pass="<?= htmlspecialchars((string) ($client['password'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" data-revealed="0">••••••</span>
-                                        <button type="button" class="tv-btn tv-btn--ghost tv-btn--sm" style="padding:2px 6px;font-size:11px;" onclick="toggleTvPassword(this)">Показать</button>
+                                        <button type="button" class="tv-btn tv-btn--ghost tv-btn--sm" style="padding:2px 7px;font-size:11px;" onclick="toggleTvPassword(this)">Показать</button>
                                     </div>
-                                    <div style="font-size:12px;color:#4b5563;margin-top:3px;">
+                                    <div class="tv-device-meta">
                                         Устр.: <?= (int) ($client['device_count'] ?? 1) ?> · <?= htmlspecialchars((string) ($client['viewing_program'] ?? '—'), ENT_QUOTES, 'UTF-8') ?>
                                     </div>
                                 </td>
@@ -1118,7 +1370,7 @@ $form_action = $is_direct_access ? '' : 'admin.php?page=tv_clients';
                 </table>
             </div>
         <?php else: ?>
-            <p style="color:#6b7280;">Клиенты не найдены.</p>
+            <p class="tv-muted-text">Клиенты не найдены.</p>
         <?php endif; ?>
     </div>
 </div>

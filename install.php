@@ -439,76 +439,166 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Установка CRM / PNL Панели</title>
     <style>
         :root {
-            --bg: #f1f5f9;
-            --card: #ffffff;
-            --text: #0f172a;
-            --muted: #64748b;
-            --border: #e2e8f0;
-            --primary: #2563eb;
-            --primary-hover: #1d4ed8;
-            --success-bg: #ecfdf5;
-            --success-text: #065f46;
-            --success-border: #a7f3d0;
-            --danger-bg: #fef2f2;
-            --danger-text: #991b1b;
-            --danger-border: #fecaca;
-            --warn-bg: #fffbeb;
-            --warn-text: #92400e;
-            --warn-border: #fde68a;
+            color-scheme: dark;
+            --bg-base: #060B11;
+            --bg-deep: #0A141E;
+            --bg-glass-shell: rgba(10, 19, 29, 0.76);
+            --bg-card: rgba(16, 29, 43, 0.72);
+            --bg-card-hover: rgba(20, 36, 52, 0.86);
+            --bg-input: rgba(8, 16, 26, 0.80);
+            --border-glass: rgba(255, 255, 255, 0.10);
+            --border-glass-top: rgba(148, 185, 200, 0.18);
+            --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.36);
+            --accent-teal: #2DD4BF;
+            --accent-teal-strong: #14B8A6;
+            --accent-teal-glow: #5EEAD4;
+            --accent-blue: #38BDF8;
+            --accent-gold: #D4AF6A;
+            --accent-gold-light: #E7C98A;
+            --text-primary: #F8FAFC;
+            --text-secondary: #94A3B8;
+            --text-muted: #64748B;
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-text: #34D399;
+            --success-border: rgba(52, 211, 153, 0.36);
+            --danger-bg: rgba(248, 113, 113, 0.13);
+            --danger-text: #F87171;
+            --danger-border: rgba(248, 113, 113, 0.38);
+            --warn-bg: rgba(212, 175, 106, 0.13);
+            --warn-text: #E7C98A;
+            --warn-border: rgba(212, 175, 106, 0.38);
+            --radius-shell: 22px;
+            --radius-card: 16px;
+            --radius-control: 11px;
+            --radius-pill: 9999px;
         }
         * { box-sizing: border-box; }
+        html {
+            background: var(--bg-base);
+        }
         body {
             margin: 0;
-            padding: 32px 16px;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 55%, #ecfeff 100%);
-            color: var(--text);
+            padding: 36px 16px 48px;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: radial-gradient(circle at 12% 10%, rgba(20, 75, 83, 0.42) 0%, transparent 46%),
+                        radial-gradient(circle at 86% 18%, rgba(201, 169, 110, 0.16) 0%, transparent 42%),
+                        radial-gradient(circle at 75% 88%, rgba(13, 45, 54, 0.55) 0%, transparent 52%),
+                        linear-gradient(155deg, var(--bg-base) 0%, var(--bg-deep) 55%, #07131D 100%);
+            color: var(--text-primary);
             min-height: 100vh;
-            line-height: 1.5;
+            line-height: 1.55;
+            position: relative;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
         }
-        .installer-wrap {
-            max-width: 760px;
+        /* Fluid ambient ocean-teal & champagne-gold waves */
+        .ambient-backdrop {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .ambient-backdrop svg {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.72;
+        }
+        .installer-shell {
+            position: relative;
+            z-index: 1;
+            max-width: 820px;
             margin: 0 auto;
+            background: var(--bg-glass-shell);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-glass);
+            border-top-color: var(--border-glass-top);
+            border-radius: var(--radius-shell);
+            padding: 32px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        @media (max-width: 620px) {
+            body { padding: 16px 10px 28px; }
+            .installer-shell { padding: 20px 16px; border-radius: 18px; }
         }
         .installer-header {
             text-align: center;
-            margin-bottom: 24px;
+            margin-bottom: 28px;
+        }
+        .brand-emblem {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 52px;
+            height: 52px;
+            border-radius: 15px;
+            margin-bottom: 14px;
+            background: linear-gradient(145deg, rgba(212, 175, 106, 0.22), rgba(45, 212, 191, 0.14));
+            border: 1px solid rgba(231, 201, 138, 0.42);
+            box-shadow: 0 8px 24px rgba(212, 175, 106, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            color: var(--accent-gold-light);
         }
         .installer-badge {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 999px;
-            background: #dbeafe;
-            color: #1e40af;
-            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 14px;
+            border-radius: var(--radius-pill);
+            background: rgba(45, 212, 191, 0.12);
+            border: 1px solid rgba(94, 234, 212, 0.30);
+            color: var(--accent-teal-glow);
+            font-size: 11px;
             font-weight: 600;
-            letter-spacing: 0.03em;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
-            margin-bottom: 10px;
+            margin-bottom: 12px;
         }
         .installer-header h1 {
             margin: 0 0 8px;
             font-size: 28px;
             font-weight: 700;
-            color: var(--text);
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+        .installer-header h1 .gold-accent {
+            background: linear-gradient(135deg, var(--accent-gold-light) 0%, var(--accent-gold) 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
         }
         .installer-header p {
             margin: 0;
-            color: var(--muted);
-            font-size: 15px;
+            color: var(--text-secondary);
+            font-size: 14px;
         }
         .card {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            padding: 24px;
-            box-shadow: 0 10px 25px -10px rgba(15, 23, 42, 0.08);
-            margin-bottom: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-glass);
+            border-top-color: var(--border-glass-top);
+            border-radius: var(--radius-card);
+            padding: 22px 24px;
+            box-shadow: var(--shadow-card);
+            margin-bottom: 18px;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .card:last-child {
+            margin-bottom: 0;
+        }
+        .card:hover {
+            background: var(--bg-card-hover);
+        }
+        .card-gold {
+            border-color: rgba(212, 175, 106, 0.26);
+            border-top-color: rgba(231, 201, 138, 0.36);
+            background: linear-gradient(160deg, rgba(212, 175, 106, 0.07) 0%, rgba(16, 29, 43, 0.76) 55%);
         }
         .card-title {
-            margin: 0 0 14px;
-            font-size: 18px;
+            margin: 0 0 16px;
+            font-size: 17px;
             font-weight: 600;
+            color: var(--text-primary);
             display: flex;
             align-items: center;
             gap: 10px;
@@ -517,30 +607,43 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 26px;
-            height: 26px;
+            width: 28px;
+            height: 28px;
             border-radius: 50%;
-            background: var(--primary);
-            color: #fff;
+            background: linear-gradient(135deg, rgba(45, 212, 191, 0.26), rgba(56, 189, 248, 0.16));
+            border: 1px solid rgba(94, 234, 212, 0.45);
+            color: var(--accent-teal-glow);
             font-size: 13px;
             font-weight: 700;
+            font-variant-numeric: tabular-nums;
             flex-shrink: 0;
+            box-shadow: 0 0 14px rgba(45, 212, 191, 0.22);
+        }
+        .step-num-gold {
+            background: linear-gradient(135deg, rgba(212, 175, 106, 0.26), rgba(231, 201, 138, 0.12));
+            border-color: rgba(231, 201, 138, 0.48);
+            color: var(--accent-gold-light);
+            box-shadow: 0 0 14px rgba(212, 175, 106, 0.18);
         }
         .alert {
             padding: 14px 16px;
-            border-radius: 10px;
-            margin-bottom: 20px;
+            border-radius: var(--radius-control);
+            margin-bottom: 18px;
             font-size: 14px;
             border: 1px solid transparent;
+            backdrop-filter: blur(10px);
+        }
+        .alert strong {
+            color: var(--text-primary);
         }
         .alert-danger {
             background: var(--danger-bg);
-            color: var(--danger-text);
+            color: #FECACA;
             border-color: var(--danger-border);
         }
         .alert-success {
             background: var(--success-bg);
-            color: var(--success-text);
+            color: #A7F3D0;
             border-color: var(--success-border);
         }
         .alert-warning {
@@ -564,17 +667,19 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            padding: 10px 12px;
-            border-radius: 8px;
-            background: #f8fafc;
-            border: 1px solid var(--border);
-            font-size: 14px;
+            padding: 10px 14px;
+            border-radius: var(--radius-control);
+            background: rgba(8, 16, 26, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            font-size: 13.5px;
+            color: var(--text-primary);
         }
         .status-pill {
-            padding: 2px 10px;
-            border-radius: 999px;
-            font-size: 12px;
+            padding: 3px 11px;
+            border-radius: var(--radius-pill);
+            font-size: 11.5px;
             font-weight: 600;
+            letter-spacing: 0.03em;
             white-space: nowrap;
         }
         .status-ok {
@@ -600,69 +705,94 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .field label {
             display: block;
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 600;
-            color: #334155;
+            color: var(--text-secondary);
             margin-bottom: 6px;
+            letter-spacing: 0.01em;
         }
         .field input[type="text"],
         .field input[type="number"],
         .field input[type="password"],
         .field input[type="url"] {
             width: 100%;
-            padding: 10px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
+            padding: 10px 13px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: var(--radius-control);
             font-size: 14px;
-            color: var(--text);
-            background: #fff;
-            transition: border-color 0.15s, box-shadow 0.15s;
+            color: var(--text-primary);
+            background: var(--bg-input);
+            font-variant-numeric: tabular-nums;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+        .field input::placeholder {
+            color: var(--text-muted);
+        }
+        .field input:hover {
+            border-color: rgba(255, 255, 255, 0.20);
         }
         .field input:focus {
             outline: none;
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+            border-color: var(--accent-teal);
+            background: rgba(8, 18, 30, 0.94);
+            box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.20);
         }
         .field-hint {
-            margin-top: 4px;
+            margin-top: 5px;
             font-size: 12px;
-            color: var(--muted);
+            color: var(--text-muted);
         }
         .checkbox-row {
             display: flex;
             align-items: center;
-            gap: 8px;
-            font-size: 14px;
-            color: #334155;
-            margin-top: 4px;
+            gap: 10px;
+            font-size: 13.5px;
+            color: var(--text-secondary);
+            margin-top: 6px;
+            cursor: pointer;
         }
         .checkbox-row input {
-            width: 16px;
-            height: 16px;
-            accent-color: var(--primary);
+            width: 17px;
+            height: 17px;
+            accent-color: var(--accent-teal);
+            cursor: pointer;
         }
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
-            padding: 12px 22px;
-            border-radius: 10px;
-            border: none;
+            padding: 13px 22px;
+            border-radius: var(--radius-control);
+            border: 1px solid transparent;
             font-size: 15px;
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
-            transition: background 0.15s, transform 0.1s;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
         }
         .btn-primary {
-            background: var(--primary);
-            color: #fff;
+            background: linear-gradient(135deg, var(--accent-teal-strong) 0%, var(--accent-teal) 55%, var(--accent-blue) 100%);
+            border-color: rgba(94, 234, 212, 0.55);
+            color: #04131A;
             width: 100%;
+            box-shadow: 0 8px 24px rgba(45, 212, 191, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
         }
-        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-primary:hover {
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+            box-shadow: 0 12px 30px rgba(45, 212, 191, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+        }
         .btn-primary:disabled {
-            background: #94a3b8;
+            background: rgba(100, 116, 139, 0.28);
+            border-color: rgba(255, 255, 255, 0.10);
+            color: var(--text-muted);
+            box-shadow: none;
+            transform: none;
+            filter: none;
             cursor: not-allowed;
         }
         .summary-list {
@@ -671,33 +801,89 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
             margin: 14px 0 0;
         }
         .summary-list li {
-            padding: 8px 0;
-            border-bottom: 1px solid var(--border);
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             font-size: 14px;
             display: flex;
             justify-content: space-between;
             gap: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+        .summary-list li strong {
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .summary-list li span {
+            color: var(--text-primary);
+            text-align: right;
         }
         .summary-list li:last-child { border-bottom: none; }
+        .info-list {
+            margin: 8px 0 0;
+            padding-left: 20px;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        .info-list li {
+            margin-bottom: 6px;
+        }
         code {
-            background: #f1f5f9;
-            padding: 2px 6px;
-            border-radius: 5px;
-            font-size: 13px;
-            color: #0f172a;
+            background: rgba(8, 16, 26, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            color: var(--accent-teal-glow);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
         .muted-note {
             font-size: 13px;
-            color: var(--muted);
+            color: var(--text-secondary);
             margin-top: 12px;
+            margin-bottom: 0;
         }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-base); }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(45, 212, 191, 0.45); }
     </style>
 </head>
 <body>
-<div class="installer-wrap">
+<div class="ambient-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="waveTeal" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#144B53" stop-opacity="0.45"/>
+                <stop offset="55%" stop-color="#0D2D36" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#060B11" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="waveGold" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#E5C98E" stop-opacity="0.22"/>
+                <stop offset="45%" stop-color="#C9A96E" stop-opacity="0.10"/>
+                <stop offset="100%" stop-color="#0A141E" stop-opacity="0"/>
+            </linearGradient>
+        </defs>
+        <path d="M-80,260 C240,120 480,380 820,230 C1120,98 1280,260 1520,170 L1520,0 L-80,0 Z" fill="url(#waveTeal)"/>
+        <path d="M-60,640 C260,510 560,760 920,610 C1180,500 1340,630 1520,560 L1520,960 L-60,960 Z" fill="url(#waveTeal)"/>
+        <path d="M-40,390 C320,280 620,490 980,350 C1220,256 1350,360 1520,300" fill="none" stroke="url(#waveGold)" stroke-width="2.5"/>
+        <path d="M-40,740 C290,620 680,820 1060,670 C1260,590 1380,690 1520,640" fill="none" stroke="url(#waveGold)" stroke-width="2"/>
+    </svg>
+</div>
+
+<div class="installer-shell">
     <div class="installer-header">
-        <span class="installer-badge">Мастер установки</span>
-        <h1>CRM / PNL Панель управления</h1>
+        <div class="brand-emblem" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2L3 7l9 5 9-5-9-5z"/>
+                <path d="M3 17l9 5 9-5"/>
+                <path d="M3 12l9 5 9-5"/>
+            </svg>
+        </div>
+        <div><span class="installer-badge">Мастер установки</span></div>
+        <h1>CRM / PNL <span class="gold-accent">Панель управления</span></h1>
         <p>Первоначальная настройка базы данных, администратора и параметров интеграции</p>
     </div>
 
@@ -725,18 +911,18 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
     <?php elseif ($isInstalled): ?>
-        <div class="card">
-            <h2 class="card-title">Установщик заблокирован</h2>
+        <div class="card card-gold">
+            <h2 class="card-title"><span class="step-num step-num-gold">✓</span> Установщик заблокирован</h2>
             <div class="alert alert-warning">
                 Приложение уже установлено — обнаружен файл <code>config/local.php</code> или <code>install.lock</code>. Повторный запуск мастера установки заблокирован в целях безопасности.
             </div>
-            <p><strong>Что можно сделать:</strong></p>
-            <ul>
+            <p style="margin: 0 0 6px; color: var(--text-primary); font-weight: 600;">Что можно сделать:</p>
+            <ul class="info-list">
                 <li>Для входа в систему перейдите на страницу авторизации.</li>
                 <li>Для максимальной безопасности удалите <code>install.php</code> с сервера.</li>
                 <li>Если вам действительно нужна повторная установка, удалите файлы <code>config/local.php</code> и <code>install.lock</code> (если он существует), а затем обновите эту страницу.</li>
             </ul>
-            <div style="margin-top: 18px;">
+            <div style="margin-top: 20px;">
                 <a href="index.php" class="btn btn-primary">Перейти к входу в панель</a>
             </div>
         </div>
@@ -821,9 +1007,9 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <div class="card">
-                <h2 class="card-title"><span class="step-num">3</span> Провайдер Elbrus (опционально)</h2>
-                <p class="muted-note" style="margin-top: 0;">
+            <div class="card card-gold">
+                <h2 class="card-title"><span class="step-num step-num-gold">3</span> Провайдер Elbrus (опционально)</h2>
+                <p class="muted-note" style="margin-top: 0; margin-bottom: 14px;">
                     Можно оставить пустым и заполнить позже в файле <code>config/local.php</code>. Все учетные данные сохраняются локально и не попадают в Git.
                 </p>
                 <div class="grid-2">

@@ -96,9 +96,10 @@
 
         _initMap() {
             if (!global.L) {
-                this.mapEl.innerHTML = '<div style="padding:16px;color:#721c24;background:#f8d7da;border-radius:6px;">Не удалось загрузить библиотеку карты Leaflet. Проверьте подключение к интернету.</div>';
+                this.mapEl.innerHTML = '<div style="padding:16px;color:#FCA5A5;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.32);border-radius:11px;">Не удалось загрузить библиотеку карты Leaflet. Проверьте подключение к интернету.</div>';
                 return;
             }
+            this.mapEl.classList.add('geo-map-dark');
             this.map = global.L.map(this.mapEl, {
                 center: DEFAULT_CENTER,
                 zoom: DEFAULT_ZOOM,
@@ -462,9 +463,10 @@
 
         _init() {
             if (!global.L) {
-                this.mapEl.innerHTML = '<div style="padding:16px;color:#721c24;background:#f8d7da;border-radius:6px;">Не удалось загрузить библиотеку карты Leaflet.</div>';
+                this.mapEl.innerHTML = '<div style="padding:16px;color:#FCA5A5;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.32);border-radius:11px;">Не удалось загрузить библиотеку карты Leaflet.</div>';
                 return;
             }
+            this.mapEl.classList.add('geo-map-dark');
             this.map = global.L.map(this.mapEl, {
                 center: DEFAULT_CENTER,
                 zoom: DEFAULT_ZOOM,

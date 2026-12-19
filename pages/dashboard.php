@@ -253,6 +253,9 @@ $engineer_visits_share = $tv_combined_total > 0
     ? round(($engineer_visits_total / $tv_combined_total) * 100, 1)
     : 0.0;
 
+$all_revenue_total = $total_income + $tv_subscription_total + $engineer_visits_total + $hosting_total;
+$year_combined_total = $year_income + $tv_subscription_year + $engineer_visits_year;
+
 // 3. Помесячная аналитика за выбранный год
 $monthly_invoices = array_fill(0, 12, 0.0);
 $monthly_subscriptions = array_fill(0, 12, 0.0);
@@ -301,6 +304,21 @@ if ($has_tv_clients && $tv_date_expr !== null && ($has_tv_sub_price || $has_tv_v
         }
     } catch (PDOException $e) {
         error_log('Dashboard monthly TV analytics error: ' . $e->getMessage());
+    }
+}
+
+// Вычисляем лучший месяц выбранного года для аналитического инсайта
+$month_names_full = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+];
+$peak_month_idx = -1;
+$peak_month_val = 0.0;
+for ($m = 0; $m < 12; $m++) {
+    $sum = $monthly_invoices[$m] + $monthly_subscriptions[$m] + $monthly_visits[$m];
+    if ($sum > $peak_month_val) {
+        $peak_month_val = $sum;
+        $peak_month_idx = $m;
     }
 }
 
@@ -395,22 +413,27 @@ if ($is_direct_access):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Админ-панель — Аналитика</title>
+    <title>Админ-панель — Панель управления</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="../css/admin.css">
+    <link rel="stylesheet" href="../css/style.css">
     <script src="../js/admin.js"></script>
 </head>
 <body class="main-area">
 <?php endif; ?>
 
 <div class="dashboard-shell">
-    <!-- Заголовок и выбор года -->
+    <!-- Hero Header -->
     <div class="dashboard-topbar">
         <div>
-            <h1 class="dashboard-heading">Аналитика и финансы</h1>
-            <p class="dashboard-subtitle">Сводка по клиентам, счетам, подпискам TV, платным выездам инженера и квартальным налогам</p>
+            <h1 class="dashboard-heading">Панель <span class="heading-gold">управления</span></h1>
+            <p class="dashboard-subtitle">Финансовая аналитика, подписки TV, платные выезды инженера и квартальные налоги</p>
         </div>
         <div class="dashboard-controls">
+            <span class="dashboard-total-pill">
+                <i class="fas fa-chart-line" aria-hidden="true"></i>
+                Всего доход: <strong><?php echo htmlspecialchars(dashboardFormatEur($all_revenue_total), ENT_QUOTES, 'UTF-8'); ?></strong>
+            </span>
             <form method="get" action="" class="year-filter-form">
                 <?php if (!$is_direct_access): ?>
                     <input type="hidden" name="page" value="dashboard">
@@ -427,7 +450,7 @@ if ($is_direct_access):
         </div>
     </div>
 
-    <!-- Карточки KPI -->
+    <!-- Row 1: KPI Bento Cards -->
     <section class="kpi-grid" aria-label="Ключевые показатели">
         <article class="kpi-card kpi-card--blue">
             <div class="kpi-card-top">
@@ -436,7 +459,7 @@ if ($is_direct_access):
             </div>
             <div class="kpi-value"><?php echo number_format($clients_count, 0, ',', ' '); ?></div>
             <div class="kpi-meta">
-                <span class="kpi-pill">TV-клиенты: <?php echo number_format($tv_clients_count, 0, ',', ' '); ?></span>
+                <span class="kpi-pill">TV: <?php echo number_format($tv_clients_count, 0, ',', ' '); ?></span>
                 <?php if ($tv_expiring_count > 0): ?>
                     <span class="kpi-pill kpi-pill--danger">Истекает: <?php echo (int) $tv_expiring_count; ?></span>
                 <?php endif; ?>
@@ -461,11 +484,11 @@ if ($is_direct_access):
             </div>
             <div class="kpi-value"><?php echo htmlspecialchars(dashboardFormatEur($total_income), ENT_QUOTES, 'UTF-8'); ?></div>
             <div class="kpi-meta">
-                <span class="kpi-pill">За <?php echo (int) $selected_year; ?>: <?php echo htmlspecialchars(dashboardFormatEur($year_income), ENT_QUOTES, 'UTF-8'); ?></span>
+                <span class="kpi-pill kpi-pill--emerald">За <?php echo (int) $selected_year; ?>: <?php echo htmlspecialchars(dashboardFormatEur($year_income), ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
         </article>
 
-        <article class="kpi-card kpi-card--violet">
+        <article class="kpi-card kpi-card--teal">
             <div class="kpi-card-top">
                 <span class="kpi-label">Доход от подписок TV</span>
                 <span class="kpi-icon"><i class="fas fa-tv" aria-hidden="true"></i></span>
@@ -476,7 +499,7 @@ if ($is_direct_access):
             </div>
         </article>
 
-        <article class="kpi-card kpi-card--amber kpi-card--featured">
+        <article class="kpi-card kpi-card--amber kpi-card--gold-featured kpi-card--featured">
             <div class="kpi-card-top">
                 <span class="kpi-label">Заработано на исправлениях / выездах инженера</span>
                 <span class="kpi-icon"><i class="fas fa-tools" aria-hidden="true"></i></span>
@@ -486,7 +509,7 @@ if ($is_direct_access):
                 <span class="kpi-pill">Выездов: <?php echo number_format($engineer_visits_count, 0, ',', ' '); ?></span>
                 <span>За <?php echo (int) $selected_year; ?>: <?php echo htmlspecialchars(dashboardFormatEur($engineer_visits_year), ENT_QUOTES, 'UTF-8'); ?></span>
                 <?php if ($tv_combined_total > 0): ?>
-                    <span>(<?php echo htmlspecialchars(str_replace('.', ',', (string) $engineer_visits_share), ENT_QUOTES, 'UTF-8'); ?>% от TV)</span>
+                    <span>(<?php echo htmlspecialchars(str_replace('.', ',', (string) $engineer_visits_share), ENT_QUOTES, 'UTF-8'); ?>% TV)</span>
                 <?php endif; ?>
             </div>
         </article>
@@ -503,44 +526,32 @@ if ($is_direct_access):
         </article>
     </section>
 
-    <!-- Современные интерактивные графики -->
+    <!-- Row 2 & Row 3: Bento Analytics Charts -->
     <section class="charts-grid" aria-label="Аналитические графики">
-        <!-- 1. Динамика общих доходов (Area / Smooth Line) -->
-        <article class="chart-card chart-card--wide">
+        <!-- Row 2: Full-width Hero Smooth Spline Area Chart -->
+        <article class="chart-card chart-card--hero">
             <div class="chart-card-header">
                 <div>
-                    <h2 class="chart-card-title">Динамика доходов по месяцам</h2>
-                    <p class="chart-card-subtitle">Счета, подписки TV и платные выезды инженера за <?php echo (int) $selected_year; ?> год</p>
+                    <h2 class="chart-card-title">Динамика доходов</h2>
+                    <p class="chart-card-subtitle">Совокупный тренд и структура выручки по месяцам за <?php echo (int) $selected_year; ?> год (счета, подписки TV, выезды инженера)</p>
                 </div>
-                <span class="chart-badge"><i class="fas fa-chart-area" aria-hidden="true"></i> <?php echo (int) $selected_year; ?></span>
+                <span class="chart-badge">
+                    <i class="fas fa-chart-area" aria-hidden="true"></i>
+                    За <?php echo (int) $selected_year; ?>: <?php echo htmlspecialchars(dashboardFormatEur($year_combined_total), ENT_QUOTES, 'UTF-8'); ?>
+                </span>
             </div>
-            <div class="chart-canvas-wrap">
+            <div class="chart-canvas-wrap chart-canvas-wrap--hero">
                 <canvas id="revenueTrendChart" aria-label="График динамики доходов по месяцам" role="img"></canvas>
                 <div class="chart-fallback"></div>
             </div>
         </article>
 
-        <!-- 2. Структура доходов (Doughnut / Ring с центральным KPI) -->
-        <article class="chart-card chart-card--narrow">
-            <div class="chart-card-header">
-                <div>
-                    <h2 class="chart-card-title">Структура доходов</h2>
-                    <p class="chart-card-subtitle">Доля подписок, исправлений и счетов за всё время</p>
-                </div>
-            </div>
-            <div class="chart-canvas-wrap chart-canvas-wrap--doughnut">
-                <canvas id="revenueMixChart" aria-label="Кольцевая диаграмма структуры доходов" role="img"></canvas>
-                <div class="chart-fallback"></div>
-            </div>
-            <ul id="revenueMixLegend" class="chart-legend-list" aria-label="Легенда структуры доходов"></ul>
-        </article>
-
-        <!-- 3. Подписки TV vs Платные выезды инженера (Grouped / Stacked Bar) -->
-        <article class="chart-card chart-card--half">
+        <!-- Row 3 Left: TV Subscriptions vs Paid Engineer Visits -->
+        <article class="chart-card chart-card--bento-left">
             <div class="chart-card-header">
                 <div>
                     <h2 class="chart-card-title">Подписки TV vs выезды инженера</h2>
-                    <p class="chart-card-subtitle">Сравнение выручки от подписок и исправлений по месяцам (<?php echo (int) $selected_year; ?>)</p>
+                    <p class="chart-card-subtitle">Помесячное сравнение выручки от подписок и исправлений за <?php echo (int) $selected_year; ?> год</p>
                 </div>
                 <div class="chart-toggle-group" role="group" aria-label="Режим отображения столбцов">
                     <button type="button" class="chart-toggle-btn is-active" data-tv-chart-mode="grouped">Рядом</button>
@@ -553,41 +564,79 @@ if ($is_direct_access):
             </div>
         </article>
 
-        <!-- 4. Квартальные налоги и доходы (Combo Bar + Line) -->
-        <article class="chart-card chart-card--half">
+        <!-- Row 3 Right: Thick Segmented Donut + Insight Callout -->
+        <article class="chart-card chart-card--bento-right">
+            <div class="chart-card-header">
+                <div>
+                    <h2 class="chart-card-title">Структура доходов</h2>
+                    <p class="chart-card-subtitle">Распределение выручки по направлениям за всё время</p>
+                </div>
+                <span class="chart-badge chart-badge--gold">
+                    <i class="fas fa-chart-pie" aria-hidden="true"></i> Доли
+                </span>
+            </div>
+            <div class="chart-canvas-wrap chart-canvas-wrap--doughnut">
+                <canvas id="revenueMixChart" aria-label="Кольцевая диаграмма структуры доходов" role="img"></canvas>
+                <div class="chart-fallback"></div>
+            </div>
+            <ul id="revenueMixLegend" class="chart-legend-list" aria-label="Легенда структуры доходов"></ul>
+
+            <!-- Матовый бирюзовый баннер-инсайт -->
+            <div class="insight-callout" role="note">
+                <span class="insight-callout-icon" aria-hidden="true"><i class="fas fa-lightbulb"></i></span>
+                <div class="insight-callout-body">
+                    <span class="insight-callout-title">Аналитический инсайт</span>
+                    <?php if ($tv_combined_total > 0 && $engineer_visits_total > 0): ?>
+                        Платные выезды инженера принесли <strong><?php echo htmlspecialchars(dashboardFormatEur($engineer_visits_total), ENT_QUOTES, 'UTF-8'); ?></strong>
+                        (<strong><?php echo htmlspecialchars(str_replace('.', ',', (string) $engineer_visits_share), ENT_QUOTES, 'UTF-8'); ?>%</strong> выручки TV-направления за <?php echo number_format($engineer_visits_count, 0, ',', ' '); ?> выезд.).
+                        <?php if ($peak_month_idx >= 0): ?>
+                            Пик <?php echo (int) $selected_year; ?> года — <strong><?php echo htmlspecialchars($month_names_full[$peak_month_idx], ENT_QUOTES, 'UTF-8'); ?></strong> (<?php echo htmlspecialchars(dashboardFormatEur($peak_month_val), ENT_QUOTES, 'UTF-8'); ?>).
+                        <?php endif; ?>
+                    <?php elseif ($peak_month_idx >= 0 && $peak_month_val > 0): ?>
+                        Самый доходный месяц за <?php echo (int) $selected_year; ?> год — <strong><?php echo htmlspecialchars($month_names_full[$peak_month_idx], ENT_QUOTES, 'UTF-8'); ?></strong> с результатом <strong><?php echo htmlspecialchars(dashboardFormatEur($peak_month_val), ENT_QUOTES, 'UTF-8'); ?></strong>.
+                    <?php else: ?>
+                        Добавьте счета, подписки TV или платные выезды инженера — графики и финансовые подсказки обновятся автоматически.
+                    <?php endif; ?>
+                </div>
+            </div>
+        </article>
+    </section>
+
+    <!-- Row 4: Quarterly Tax Chart + Dark-Glass Quarterly Payment Cards -->
+    <section class="tax-bento-grid" aria-label="Квартальные налоги">
+        <article class="chart-card chart-card--tax">
             <div class="chart-card-header">
                 <div>
                     <h2 class="chart-card-title">Налоги и доход по кварталам</h2>
-                    <p class="chart-card-subtitle">Квартальная налоговая нагрузка относительно дохода по счетам (<?php echo (int) $selected_year; ?>)</p>
+                    <p class="chart-card-subtitle">Квартальная нагрузка к доходу по счетам (<?php echo (int) $selected_year; ?>)</p>
                 </div>
-                <span class="chart-badge">Итого налог: <?php echo htmlspecialchars(dashboardFormatEur($q1_tax + $q2_tax + $q3_tax + $q4_tax), ENT_QUOTES, 'UTF-8'); ?></span>
+                <span class="chart-badge chart-badge--gold">Налог: <?php echo htmlspecialchars(dashboardFormatEur($q1_tax + $q2_tax + $q3_tax + $q4_tax), ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
             <div class="chart-canvas-wrap">
                 <canvas id="quarterlyTaxChart" aria-label="График налогов и доходов по кварталам" role="img"></canvas>
                 <div class="chart-fallback"></div>
             </div>
         </article>
-    </section>
 
-    <!-- Карточки оплаты налога по кварталам -->
-    <section class="dashboard-section" aria-label="Оплата налога по кварталам">
-        <div class="quarters-section-header">
-            <div>
-                <h2 class="quarters-title">Оплата налога по кварталам (<?php echo (int) $selected_year; ?>)</h2>
-                <p class="quarters-subtitle">Отмечайте оплаченные периоды — статус сохраняется автоматически</p>
+        <div class="dashboard-section dashboard-section--quarters">
+            <div class="quarters-section-header">
+                <div>
+                    <h2 class="quarters-title">Оплата налога по кварталам (<?php echo (int) $selected_year; ?>)</h2>
+                    <p class="quarters-subtitle">Отмечайте оплаченные периоды — статус сохраняется автоматически</p>
+                </div>
             </div>
-        </div>
-        <div class="quarters-container">
-            <?php
-            createQuarterCard(1, $q1_tax, '04', '23', $selected_year);
-            createQuarterCard(2, $q2_tax, '07', '23', $selected_year);
-            createQuarterCard(3, $q3_tax, '10', '23', $selected_year);
-            createQuarterCard(4, $q4_tax, '01', '23', $selected_year);
+            <div class="quarters-container">
+                <?php
+                createQuarterCard(1, $q1_tax, '04', '23', $selected_year);
+                createQuarterCard(2, $q2_tax, '07', '23', $selected_year);
+                createQuarterCard(3, $q3_tax, '10', '23', $selected_year);
+                createQuarterCard(4, $q4_tax, '01', '23', $selected_year);
 
-            if ((int) date('n') === 1 && $selected_year === $current_year) {
-                createQuarterCard(4, $prev_year_q4_tax, '01', '23', $selected_year, true);
-            }
-            ?>
+                if ((int) date('n') === 1 && $selected_year === $current_year) {
+                    createQuarterCard(4, $prev_year_q4_tax, '01', '23', $selected_year, true);
+                }
+                ?>
+            </div>
         </div>
     </section>
 </div>

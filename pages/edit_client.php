@@ -171,31 +171,57 @@ $form_action = $is_direct_access
     <title>Редактировать клиента</title>
     <link rel="stylesheet" href="../css/admin.css">
 </head>
-<body style="padding: 20px;">
+<body class="ec-standalone-body">
 <?php endif; ?>
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
 <style>
+    .ec-standalone-body {
+        margin: 0;
+        padding: 24px;
+        min-height: 100vh;
+        background:
+            radial-gradient(ellipse 80% 55% at 15% 10%, rgba(20, 75, 83, 0.36), transparent 60%),
+            radial-gradient(ellipse 60% 45% at 88% 12%, rgba(201, 169, 110, 0.16), transparent 55%),
+            linear-gradient(160deg, var(--bg-base, #060B11) 0%, var(--bg-deep, #0A141E) 100%);
+        color: var(--text-primary, #F8FAFC);
+    }
     .edit-client-page {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-        color: #1f2937;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+        color: var(--text-primary, #F8FAFC);
     }
     .edit-client-page * { box-sizing: border-box; }
     .edit-client-header {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
         gap: 12px;
-        margin-bottom: 18px;
+        margin-bottom: 20px;
     }
-    .edit-client-header h1 { margin: 0; font-size: 24px; color: #111827; }
+    .edit-client-header h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary, #F8FAFC);
+    }
+    .ec-title-gold {
+        background: linear-gradient(135deg, #D4AF6A 0%, #E7C98A 60%, #F5DFB0 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
     .edit-client-card {
-        background: #fff;
-        border: 1px solid #e5e7eb;
-        border-radius: 10px;
-        padding: 20px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+        background: var(--bg-card, rgba(16, 29, 43, 0.72));
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+        border-top: 1px solid rgba(148, 185, 200, 0.18);
+        border-radius: 16px;
+        padding: 22px 24px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
     }
     .edit-client-grid {
         display: grid;
@@ -204,45 +230,81 @@ $form_action = $is_direct_access
     }
     .edit-client-card .form-group { margin-bottom: 12px; position: relative; }
     .edit-client-card .form-group--full { grid-column: 1 / -1; }
-    .edit-client-card label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 600; color: #374151; }
+    .edit-client-card label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-secondary, #94A3B8);
+    }
     .edit-client-card input,
     .edit-client-card select {
         width: 100%;
-        padding: 9px 11px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
+        padding: 10px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 11px;
         font-size: 14px;
+        background: var(--bg-input, rgba(8, 16, 26, 0.80));
+        color: var(--text-primary, #F8FAFC);
+        color-scheme: dark;
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
     }
+    .edit-client-card input::placeholder { color: var(--text-muted, #64748B); }
+    .edit-client-card input:focus,
+    .edit-client-card select:focus {
+        border-color: #2DD4BF;
+        box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+    }
+    .edit-client-card select option { background: #0A141E; color: #F8FAFC; }
     .ec-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 9px 15px;
-        border: none;
-        border-radius: 6px;
-        font-size: 14px;
-        font-weight: 500;
+        padding: 9px 16px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        font-size: 13.5px;
+        font-weight: 600;
         cursor: pointer;
         text-decoration: none;
+        transition: all 0.2s ease;
     }
-    .ec-btn--primary { background: #0073aa; color: #fff; }
-    .ec-btn--primary:hover { background: #005c8a; }
-    .ec-btn--success { background: #059669; color: #fff; }
-    .ec-btn--success:hover { background: #047857; }
-    .ec-btn--ghost { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
+    .ec-btn--primary,
+    .ec-btn--success {
+        background: linear-gradient(135deg, #14B8A6 0%, #2DD4BF 100%);
+        color: #042F2E;
+        box-shadow: 0 4px 16px rgba(45, 212, 191, 0.24);
+    }
+    .ec-btn--primary:hover,
+    .ec-btn--success:hover {
+        filter: brightness(1.08);
+        box-shadow: 0 6px 22px rgba(45, 212, 191, 0.36);
+    }
+    .ec-btn--ghost {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-primary, #F8FAFC);
+        border-color: rgba(255, 255, 255, 0.12);
+    }
+    .ec-btn--ghost:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(45, 212, 191, 0.35);
+    }
     .geo-input-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
     .geo-input-wrap { flex: 1; min-width: 240px; position: relative; }
     .geo-country-select { width: 160px !important; flex-shrink: 0; }
     .geo-dropdown {
         display: none;
         position: absolute;
-        top: calc(100% + 4px);
+        top: calc(100% + 6px);
         left: 0;
         right: 0;
-        background: #fff;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+        background: rgba(10, 19, 29, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.58);
         z-index: 1200;
         max-height: 280px;
         overflow-y: auto;
@@ -251,40 +313,60 @@ $form_action = $is_direct_access
         display: block;
         width: 100%;
         text-align: left;
-        background: #fff;
+        background: transparent;
         border: none;
-        border-bottom: 1px solid #f1f5f9;
-        padding: 9px 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        padding: 10px 13px;
         cursor: pointer;
     }
-    .geo-suggestion-item:hover, .geo-suggestion-item.active { background: #eff6ff; }
-    .geo-suggestion-main { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-    .geo-suggestion-badge { padding: 2px 6px; font-size: 11px; font-weight: 600; border-radius: 4px; background: #dbeafe; color: #1d4ed8; }
-    .geo-suggestion-short { font-size: 13px; font-weight: 600; color: #111827; }
-    .geo-suggestion-full { font-size: 12px; color: #6b7280; }
-    .geo-suggestion-empty { padding: 10px 12px; font-size: 13px; color: #6b7280; }
-    .geo-status { margin-top: 6px; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
-    .geo-status--idle { background: #f3f4f6; color: #4b5563; }
-    .geo-status--loading { background: #eff6ff; color: #1d4ed8; }
-    .geo-status--verified { background: #dcfce7; color: #166534; font-weight: 600; }
-    .geo-status--warn { background: #fef3c7; color: #92400e; }
-    .geo-status--error { background: #fee2e2; color: #991b1b; }
-    .geo-map-box { width: 100%; height: 290px; margin-top: 8px; border-radius: 8px; border: 1px solid #d1d5db; z-index: 1; }
-    .success-message, .error-message { padding: 12px 16px; margin: 12px 0; border-radius: 8px; font-weight: 500; }
-    .success-message { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
-    .error-message { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .geo-suggestion-item:last-child { border-bottom: none; }
+    .geo-suggestion-item:hover, .geo-suggestion-item.active { background: rgba(45, 212, 191, 0.14); }
+    .geo-suggestion-main { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+    .geo-suggestion-badge {
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 9999px;
+        background: rgba(45, 212, 191, 0.18);
+        color: #5EEAD4;
+        border: 1px solid rgba(45, 212, 191, 0.30);
+    }
+    .geo-suggestion-short { font-size: 13px; font-weight: 600; color: var(--text-primary, #F8FAFC); }
+    .geo-suggestion-full { font-size: 12px; color: var(--text-secondary, #94A3B8); }
+    .geo-suggestion-empty { padding: 11px 13px; font-size: 13px; color: var(--text-secondary, #94A3B8); }
+    .geo-status { margin-top: 8px; font-size: 12.5px; padding: 7px 12px; border-radius: 10px; border: 1px solid transparent; }
+    .geo-status--idle { background: rgba(255, 255, 255, 0.05); color: #94A3B8; border-color: rgba(255, 255, 255, 0.08); }
+    .geo-status--loading { background: rgba(45, 212, 191, 0.12); color: #5EEAD4; border-color: rgba(45, 212, 191, 0.28); }
+    .geo-status--verified { background: rgba(52, 211, 153, 0.14); color: #6EE7B7; border-color: rgba(52, 211, 153, 0.32); font-weight: 600; }
+    .geo-status--warn { background: rgba(234, 179, 8, 0.14); color: #FDE047; border-color: rgba(234, 179, 8, 0.32); }
+    .geo-status--error { background: rgba(248, 113, 113, 0.14); color: #FCA5A5; border-color: rgba(248, 113, 113, 0.32); }
+    .geo-map-box { width: 100%; height: 290px; margin-top: 10px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: #0A141E; overflow: hidden; z-index: 1; }
+    .geo-map-dark .leaflet-tile-pane { filter: brightness(0.84) contrast(1.06) saturate(0.86); }
+    .geo-map-dark .leaflet-control-zoom a { background: rgba(10, 19, 29, 0.90) !important; color: #F8FAFC !important; border-color: rgba(255, 255, 255, 0.14) !important; }
+    .geo-map-dark .leaflet-control-zoom a:hover { background: rgba(20, 36, 52, 0.96) !important; color: #2DD4BF !important; }
+    .geo-map-dark .leaflet-control-attribution { background: rgba(6, 11, 17, 0.78) !important; color: #94A3B8 !important; }
+    .geo-map-dark .leaflet-control-attribution a { color: #2DD4BF !important; }
+    .geo-map-dark .leaflet-popup-content-wrapper,
+    .geo-map-dark .leaflet-popup-tip { background: rgba(10, 19, 29, 0.95) !important; color: #F8FAFC !important; border: 1px solid rgba(255, 255, 255, 0.14); }
+    .success-message, .error-message { padding: 13px 16px; margin: 12px 0 18px; border-radius: 12px; font-weight: 500; }
+    .success-message { background: rgba(52, 211, 153, 0.14); color: #6EE7B7; border: 1px solid rgba(52, 211, 153, 0.34); }
+    .success-message a { color: #2DD4BF; text-decoration: underline; margin-left: 10px; }
+    .error-message { background: rgba(248, 113, 113, 0.14); color: #FCA5A5; border: 1px solid rgba(248, 113, 113, 0.34); }
+    @media (max-width: 768px) {
+        .geo-country-select { width: 100% !important; }
+    }
 </style>
 
 <div class="edit-client-page">
     <div class="edit-client-header">
-        <h1>Редактировать клиента</h1>
+        <h1>Редактировать <span class="ec-title-gold">клиента</span></h1>
         <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" class="ec-btn ec-btn--ghost">← К списку клиентов</a>
     </div>
 
     <?php if ($success_message !== null): ?>
         <div class="success-message">
             <?= htmlspecialchars($success_message, ENT_QUOTES, 'UTF-8') ?>
-            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>" style="margin-left:10px;color:#166534;text-decoration:underline;">Вернуться к списку</a>
+            <a href="<?= htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8') ?>">Вернуться к списку</a>
         </div>
     <?php endif; ?>
 

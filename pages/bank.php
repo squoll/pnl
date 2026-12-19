@@ -156,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_statement'])) 
 // Получаем счета
 $invoices = [];
 try {
-    $stmt = $conn->query("SELECT * FROM invoices");
+    $stmt = $conn->query("SELECT * FROM invoices ORDER BY id DESC");
     $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     error_log('Ошибка при получении счетов: ' . $e->getMessage());
@@ -165,9 +165,13 @@ try {
 
 // Получаем выписки из банка
 $bank_statements = [];
+$receivedSum = 0.0;
 try {
-    $stmt = $conn->query("SELECT * FROM bank_statements");
+    $stmt = $conn->query("SELECT * FROM bank_statements ORDER BY id DESC");
     $bank_statements = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($bank_statements as $st) {
+        $receivedSum += (float) ($st['amount_received'] ?? 0);
+    }
 } catch (PDOException $e) {
     error_log('Ошибка при получении выписок: ' . $e->getMessage());
     $error_message = 'Ошибка при получении списка выписок.';
@@ -179,166 +183,368 @@ if ($is_direct_access):
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Выписки из банка</title>
-    <link rel="stylesheet" href="../css/admin.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Выписки из банка — StanDigital PNL</title>
     <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
 </head>
-<body>
+<body class="pnl-dark-theme" style="background: #060B11; color: #F8FAFC; padding: 24px; margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;">
 <?php endif; ?>
     <style>
-        .bank-page h1, .bank-page h2 {
-            color: #333;
+        .bank-page {
+            color: var(--text-primary, #F8FAFC);
+        }
+        .bank-page .bento-page-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .bank-page .bento-page-title {
+            margin: 0;
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-primary, #F8FAFC);
+        }
+        .bank-page .bento-page-title span {
+            color: var(--accent-gold-light, #E7C98A);
+        }
+        .bank-page .bento-page-subtitle {
+            margin: 6px 0 0;
+            font-size: 13.5px;
+            color: var(--text-secondary, #94A3B8);
+        }
+        .bank-page .bento-header-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .bank-page .bento-stat-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 9999px;
+            background: var(--bg-card, rgba(16, 29, 43, 0.72));
+            border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+            font-size: 13px;
+            color: var(--text-secondary, #94A3B8);
+            font-variant-numeric: tabular-nums;
+        }
+        .bank-page .bento-stat-pill strong {
+            color: var(--accent-teal, #2DD4BF);
+            font-weight: 700;
+        }
+        .bank-page .bento-stat-pill.gold strong {
+            color: var(--accent-gold-light, #E7C98A);
+        }
+        .bank-page .bento-glass-card {
+            background: var(--bg-card, rgba(16, 29, 43, 0.72));
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-glass, rgba(255, 255, 255, 0.10));
+            border-radius: 16px;
+            padding: 22px 24px;
+            margin-bottom: 22px;
+            box-shadow: inset 0 1px 0 var(--border-highlight, rgba(148, 185, 200, 0.18)), 0 10px 28px rgba(0, 0, 0, 0.36);
+        }
+        .bank-page .bento-card-title {
+            margin: 0 0 18px;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary, #F8FAFC);
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+        .bank-page .bento-card-title::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background: var(--accent-teal, #2DD4BF);
+            box-shadow: 0 0 10px rgba(45, 212, 191, 0.75);
+        }
+        .bank-page .success-message,
+        .bank-page .error-message {
+            padding: 12px 16px;
+            margin: 0 0 18px;
+            border-radius: 12px;
+            font-size: 13.5px;
+            font-weight: 500;
+        }
+        .bank-page .success-message {
+            background: rgba(52, 211, 153, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.36);
+            color: #6EE7B7;
+        }
+        .bank-page .error-message {
+            background: rgba(248, 113, 113, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.38);
+            color: #FCA5A5;
+        }
+        .bank-page .pnl-form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+        .bank-page .form-group {
+            margin-bottom: 0;
+        }
+        .bank-page .form-group label {
+            display: block;
+            margin-bottom: 7px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-secondary, #94A3B8);
+        }
+        .bank-page .form-group input,
+        .bank-page .form-group select {
+            width: 100%;
+            margin: 0;
+            padding: 11px 13px;
+            border-radius: 11px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: var(--bg-input, rgba(8, 16, 26, 0.80));
+            color: var(--text-primary, #F8FAFC);
+            font-size: 14px;
+            outline: none;
+            box-shadow: none;
+            color-scheme: dark;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .bank-page .form-group input:focus,
+        .bank-page .form-group select:focus {
+            border-color: var(--accent-teal, #2DD4BF);
+            box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.16);
+        }
+        .bank-page .form-group input[type="file"]::file-selector-button {
+            margin-right: 12px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(45, 212, 191, 0.35);
+            background: rgba(45, 212, 191, 0.14);
+            color: var(--accent-teal, #2DD4BF);
+            font-weight: 600;
+            font-size: 12.5px;
+            cursor: pointer;
+        }
+        .bank-page .form-actions {
+            margin-top: 18px;
+            display: flex;
+            justify-content: flex-end;
+        }
+        .bank-page .btn-teal-primary {
+            width: auto;
+            min-width: 190px;
+            margin: 0;
+            padding: 11px 22px;
+            border-radius: 11px;
+            border: 1px solid rgba(94, 234, 212, 0.45);
+            background: linear-gradient(135deg, #14B8A6 0%, #2DD4BF 100%);
+            color: #042126 !important;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 22px rgba(20, 184, 166, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+        }
+        .bank-page .btn-teal-primary:hover {
+            filter: brightness(1.06);
+            box-shadow: 0 10px 26px rgba(45, 212, 191, 0.36);
+            transform: translateY(-1px);
+        }
+        .bank-page .table-scroll {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
         }
         .bank-page table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 20px;
+            margin: 0;
+            font-variant-numeric: tabular-nums;
         }
-        .bank-page th, .bank-page td {
-            border: 1px solid #ddd;
-            padding: 10px;
-            text-align: left;
-        }
-        .bank-page th {
-            background-color: #007bff;
-            color: white;
-        }
-        .bank-page tr:hover {
-            background-color: #f1f1f1;
-        }
-        .bank-page .success-message, .bank-page .error-message {
-            padding: 10px;
-            margin: 10px 0;
-            border-radius: 5px;
-        }
-        .bank-page .success-message {
-            background-color: #d4edda;
-            color: #155724;
-        }
-        .bank-page .error-message {
-            background-color: #f8d7da;
-            color: #721c24;
-        }
-        .bank-page .form-group {
-            margin-bottom: 15px;
-        }
-        .bank-page .form-group label {
-            display: block;
-            margin-bottom: 5px;
-            color: #333;
-        }
-        .bank-page .form-group input, .bank-page .form-group select {
-            width: 100%;
-            padding: 10px;
-            margin-top: 5px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-        }
-        .bank-page .form-group button {
-            background-color: #007bff;
-            color: white;
+        .bank-page th,
+        .bank-page td {
             border: none;
-            padding: 10px;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: background-color 0.3s;
-            width: 100%;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 13px 14px;
+            text-align: left;
+            font-size: 13.5px;
+            color: var(--text-primary, #F8FAFC);
         }
-        .bank-page .form-group button:hover {
-            background-color: #0056b3;
+        .bank-page thead th {
+            background: rgba(8, 16, 25, 0.78);
+            color: var(--text-secondary, #94A3B8);
+            font-size: 11.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+        .bank-page tbody tr:last-child td {
+            border-bottom: none;
+        }
+        .bank-page tbody tr:hover {
+            background: rgba(45, 212, 191, 0.06);
+        }
+        .bank-page .num-cell {
+            font-weight: 700;
+            color: #34D399;
+            white-space: nowrap;
+        }
+        .bank-page .pill-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 9999px;
+            text-decoration: none;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--accent-teal, #2DD4BF);
+            background: rgba(45, 212, 191, 0.12);
+            border: 1px solid rgba(45, 212, 191, 0.30);
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .bank-page .pill-link:hover {
+            background: rgba(45, 212, 191, 0.22);
+            border-color: rgba(94, 234, 212, 0.55);
+        }
+        .bank-page .btn-danger-pill {
+            width: auto;
+            margin: 0;
+            padding: 6px 12px;
+            border-radius: 9999px;
+            border: 1px solid rgba(248, 113, 113, 0.35);
+            background: rgba(248, 113, 113, 0.12);
+            color: #FCA5A5 !important;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .bank-page .btn-danger-pill:hover {
+            background: rgba(248, 113, 113, 0.24);
+            border-color: rgba(248, 113, 113, 0.58);
+        }
+        .bank-page .empty-state {
+            text-align: center;
+            padding: 28px 16px;
+            color: var(--text-muted, #64748B);
         }
     </style>
 
     <div class="bank-page">
-    <h1>Выписки из банка</h1>
-
-    <?php if (isset($success_message)): ?>
-        <div class="success-message"><?php echo htmlspecialchars($success_message, ENT_QUOTES, 'UTF-8'); ?></div>
-    <?php endif; ?>
-
-    <?php if (isset($error_message)): ?>
-        <div class="error-message"><?php echo htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8'); ?></div>
-    <?php endif; ?>
-
-    <h2>Загрузить выписку из банка</h2>
-    <form method="post" action="" enctype="multipart/form-data">
-        <div class="form-group">
-            <label for="invoice_id">Выберите счет:</label>
-            <select name="invoice_id" id="invoice_id" required>
-                <option value="">Выберите счет</option>
-                <?php foreach ($invoices as $invoice): ?>
-                    <option value="<?php echo (int) $invoice['id']; ?>">
-                        <?php echo htmlspecialchars((string) ($invoice['description'] ?? ($invoice['invoice_number'] ?? ('Счет #' . $invoice['id']))), ENT_QUOTES, 'UTF-8'); ?>
-                        - <?php echo htmlspecialchars((string) ($invoice['invoice_date'] ?? ($invoice['issue_date'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
+        <div class="bento-page-header">
+            <div>
+                <h1 class="bento-page-title">Банковские <span>выписки</span></h1>
+                <p class="bento-page-subtitle">Привязка подтвержденных PDF-платежей к выставленным счетам</p>
+            </div>
+            <div class="bento-header-pills">
+                <span class="bento-stat-pill">Выписок: <strong><?php echo count($bank_statements); ?></strong></span>
+                <span class="bento-stat-pill gold">Получено: <strong><?php echo number_format($receivedSum, 2, '.', ' '); ?> &euro;</strong></span>
+            </div>
         </div>
-        <div class="form-group">
-            <label for="amount_received">Сумма получена (в евро):</label>
-            <input type="number" name="amount_received" id="amount_received" placeholder="Сумма" step="0.01" min="0" required>
-        </div>
-        <div class="form-group">
-            <label for="bank_statement">Файл выписки (только PDF, до 10 МБ):</label>
-            <input type="file" name="bank_statement" id="bank_statement" accept=".pdf,application/pdf" required>
-        </div>
-        <div class="form-group">
-            <button type="submit" name="upload_statement">Загрузить выписку</button>
-        </div>
-    </form>
 
-    <h2>Список выписок из банка</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Клиент</th>
-                <th>Счет</th>
-                <th>Сумма получена</th>
-                <th>Файл</th>
-                <th>Действия</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php if (!empty($bank_statements)): ?>
-                <?php foreach ($bank_statements as $statement): ?>
-                    <tr>
-                        <td>
-                            <?php
-                            $stmt = $conn->prepare("SELECT c.first_name, c.last_name, i.description FROM invoices i JOIN clients c ON i.client_id = c.id WHERE i.id = ?");
-                            $stmt->execute([$statement['invoice_id']]);
-                            $invoice = $stmt->fetch(PDO::FETCH_ASSOC);
-                            echo htmlspecialchars($invoice ? trim(($invoice['first_name'] ?? '') . ' ' . ($invoice['last_name'] ?? '')) : 'Неизвестный клиент', ENT_QUOTES, 'UTF-8');
-                            ?>
-                        </td>
-                        <td><?php echo htmlspecialchars((string) ($invoice['description'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?></td>
-                        <td><?php echo number_format((float) ($statement['amount_received'] ?? 0), 2, '.', '') . ' €'; ?></td>
-                        <td>
-                            <?php if (!empty($statement['file_path'])): ?>
-                                <?php
-                                $cleanPath = ltrim((string) $statement['file_path'], './');
-                                $downloadHref = ($is_direct_access ? '../' : '') . $cleanPath;
-                                ?>
-                                <a href="<?php echo htmlspecialchars($downloadHref, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Скачать</a>
-                            <?php else: ?>
-                                —
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <form method="post" style="display:inline;">
-                                <input type="hidden" name="statement_id" value="<?php echo (int) $statement['id']; ?>">
-                                <button type="submit" name="delete_statement" onclick="return confirm('Вы уверены, что хотите удалить эту выписку?');">Удалить</button>
-                            </form>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-            <?php else: ?>
-                <tr>
-                    <td colspan="5">Нет выписок для отображения.</td>
-                </tr>
-            <?php endif; ?>
-        </tbody>
-    </table>
+        <?php if (isset($success_message)): ?>
+            <div class="success-message"><?php echo htmlspecialchars($success_message, ENT_QUOTES, 'UTF-8'); ?></div>
+        <?php endif; ?>
+
+        <?php if (isset($error_message)): ?>
+            <div class="error-message"><?php echo htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8'); ?></div>
+        <?php endif; ?>
+
+        <section class="bento-glass-card">
+            <h2 class="bento-card-title">Загрузить выписку из банка</h2>
+            <form method="post" action="" enctype="multipart/form-data">
+                <div class="pnl-form-grid">
+                    <div class="form-group">
+                        <label for="invoice_id">Счет</label>
+                        <select name="invoice_id" id="invoice_id" required>
+                            <option value="">Выберите счет</option>
+                            <?php foreach ($invoices as $invoice): ?>
+                                <option value="<?php echo (int) $invoice['id']; ?>">
+                                    <?php echo htmlspecialchars((string) ($invoice['description'] ?? ($invoice['invoice_number'] ?? ('Счет #' . $invoice['id']))), ENT_QUOTES, 'UTF-8'); ?>
+                                    — <?php echo htmlspecialchars((string) ($invoice['invoice_date'] ?? ($invoice['issue_date'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="amount_received">Сумма получена (в евро)</label>
+                        <input type="number" name="amount_received" id="amount_received" placeholder="0.00" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="bank_statement">Файл выписки (PDF, до 10 МБ)</label>
+                        <input type="file" name="bank_statement" id="bank_statement" accept=".pdf,application/pdf" required>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" name="upload_statement" class="btn-teal-primary">Загрузить выписку</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="bento-glass-card">
+            <h2 class="bento-card-title">Список выписок из банка</h2>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Клиент</th>
+                            <th>Счет</th>
+                            <th>Сумма получена</th>
+                            <th>Файл</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (!empty($bank_statements)): ?>
+                            <?php foreach ($bank_statements as $statement): ?>
+                                <tr>
+                                    <td>
+                                        <?php
+                                        $stmt = $conn->prepare("SELECT c.first_name, c.last_name, i.description FROM invoices i JOIN clients c ON i.client_id = c.id WHERE i.id = ?");
+                                        $stmt->execute([$statement['invoice_id']]);
+                                        $invoice = $stmt->fetch(PDO::FETCH_ASSOC);
+                                        echo htmlspecialchars($invoice ? trim(($invoice['first_name'] ?? '') . ' ' . ($invoice['last_name'] ?? '')) : 'Неизвестный клиент', ENT_QUOTES, 'UTF-8');
+                                        ?>
+                                    </td>
+                                    <td><?php echo htmlspecialchars((string) ($invoice['description'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td class="num-cell"><?php echo number_format((float) ($statement['amount_received'] ?? 0), 2, '.', ' ') . ' €'; ?></td>
+                                    <td>
+                                        <?php if (!empty($statement['file_path'])): ?>
+                                            <?php
+                                            $cleanPath = ltrim((string) $statement['file_path'], './');
+                                            $downloadHref = ($is_direct_access ? '../' : '') . $cleanPath;
+                                            ?>
+                                            <a href="<?php echo htmlspecialchars($downloadHref, ENT_QUOTES, 'UTF-8'); ?>" class="pill-link" target="_blank" rel="noopener noreferrer">PDF</a>
+                                        <?php else: ?>
+                                            <span style="color: var(--text-muted, #64748B);">—</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <form method="post" style="display:inline;">
+                                            <input type="hidden" name="statement_id" value="<?php echo (int) $statement['id']; ?>">
+                                            <button type="submit" name="delete_statement" class="btn-danger-pill" onclick="return confirm('Вы уверены, что хотите удалить эту выписку?');">Удалить</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="5" class="empty-state">Нет выписок для отображения.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 <?php if ($is_direct_access): ?>
 </body>
