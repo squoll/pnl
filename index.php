@@ -3,12 +3,34 @@ require_once 'includes/auth.php';
 requireAuth();
 require_once 'includes/i18n.php';
 
-// Вспомогательная проверка существования колонок (безопасная деградация до миграции)
+// Вспомогательные проверки существования таблиц и колонок (безопасная деградация до миграции)
+if (!function_exists('iptvDashTableExists')) {
+    function iptvDashTableExists(PDO $conn, string $table): bool
+    {
+        static $cache = [];
+        $allowed = ['tv_clients', 'tv_payments', 'tv_providers', 'tv_events', 'tv_engineer_visits'];
+        if (!in_array($table, $allowed, true)) {
+            return false;
+        }
+        if (array_key_exists($table, $cache)) {
+            return $cache[$table];
+        }
+        try {
+            $stmt = $conn->prepare('SHOW TABLES LIKE ?');
+            $stmt->execute([$table]);
+            $cache[$table] = (bool) $stmt->fetchColumn();
+        } catch (PDOException $e) {
+            $cache[$table] = false;
+        }
+        return $cache[$table];
+    }
+}
+
 if (!function_exists('iptvDashColumnExists')) {
     function iptvDashColumnExists(PDO $conn, string $table, string $column): bool
     {
         static $cache = [];
-        $allowed = ['tv_clients', 'tv_payments', 'tv_providers', 'tv_events'];
+        $allowed = ['tv_clients', 'tv_payments', 'tv_providers', 'tv_events', 'tv_engineer_visits'];
         if (!in_array($table, $allowed, true)) {
             return false;
         }
@@ -85,6 +107,7 @@ try {
 
 $has_payment_type = iptvDashColumnExists($conn, 'tv_payments', 'payment_type');
 $has_visit_fee = iptvDashColumnExists($conn, 'tv_clients', 'engineer_visit_fee');
+$has_visits_table = iptvDashTableExists($conn, 'tv_engineer_visits');
 
 // Год аналитики
 $real_current_year = (int) date('Y');
@@ -114,6 +137,18 @@ try {
         }
     }
 } catch (PDOException $e) {
+}
+if ($has_visits_table) {
+    try {
+        $yrStmt = $conn->query("SELECT DISTINCT YEAR(visit_date) FROM tv_engineer_visits WHERE visit_date IS NOT NULL");
+        foreach ($yrStmt->fetchAll(PDO::FETCH_COLUMN) as $y) {
+            $yi = (int) $y;
+            if ($yi >= 2000 && $yi <= 2100) {
+                $available_years[] = $yi;
+            }
+        }
+    } catch (PDOException $e) {
+    }
 }
 $available_years = array_values(array_unique($available_years));
 rsort($available_years);
@@ -150,12 +185,41 @@ try {
 }
 
 // KPI по платным выездам инженера / исправлениям (отдельно от подписок!)
+// Первичный источник — журнал tv_engineer_visits, с фолбэком на tv_payments / tv_clients
 $engineer_visits_year = 0.0;
 $engineer_visits_all_time = 0.0;
 $engineer_visits_count = 0;
 $engineer_visits_monthly = array_fill(0, 12, 0.0);
+$loaded_from_visits_table = false;
 
-if ($has_payment_type) {
+if ($has_visits_table) {
+    try {
+        $stmtAll = $conn->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(cost), 0) AS total FROM tv_engineer_visits");
+        $allRow = $stmtAll->fetch(PDO::FETCH_ASSOC);
+        if ($allRow && (int) ($allRow['cnt'] ?? 0) > 0) {
+            $loaded_from_visits_table = true;
+            $engineer_visits_count = (int) $allRow['cnt'];
+            $engineer_visits_all_time = (float) ($allRow['total'] ?? 0);
+
+            $stmtYr = $conn->prepare("SELECT COALESCE(SUM(cost), 0) FROM tv_engineer_visits WHERE YEAR(visit_date) = ?");
+            $stmtYr->execute([$current_year]);
+            $engineer_visits_year = (float) ($stmtYr->fetchColumn() ?: 0);
+
+            $stmtM = $conn->prepare("SELECT MONTH(visit_date) AS month, COALESCE(SUM(cost), 0) AS total FROM tv_engineer_visits WHERE YEAR(visit_date) = ? GROUP BY MONTH(visit_date) ORDER BY month");
+            $stmtM->execute([$current_year]);
+            foreach ($stmtM->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $idx = (int) $row['month'] - 1;
+                if ($idx >= 0 && $idx < 12) {
+                    $engineer_visits_monthly[$idx] = round((float) $row['total'], 2);
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('Dashboard tv_engineer_visits error: ' . $e->getMessage());
+    }
+}
+
+if (!$loaded_from_visits_table && $has_payment_type) {
     try {
         $stmt = $conn->prepare("SELECT COALESCE(SUM(earned), 0) FROM tv_payments WHERE year = ? AND payment_type = 'engineer_visit'");
         $stmt->execute([$current_year]);
@@ -181,7 +245,7 @@ if ($has_payment_type) {
     }
 }
 
-if ($has_visit_fee) {
+if (!$loaded_from_visits_table && $has_visit_fee) {
     try {
         $stmtCliAll = $conn->query("SELECT COALESCE(SUM(engineer_visit_fee), 0) AS total, COUNT(*) AS cnt FROM tv_clients WHERE engineer_visit_fee > 0");
         $cliRow = $stmtCliAll->fetch(PDO::FETCH_ASSOC);
@@ -536,7 +600,7 @@ $payload_json = json_encode(
             </article>
 
             <!-- Выделенная золотая карточка: Заработано на исправлениях / выездах инженера -->
-            <article class="bento-kpi-card bento-kpi-card--gold bento-kpi-card--featured">
+            <a href="pages/engineer_visits.php" class="bento-kpi-card bento-kpi-card--gold bento-kpi-card--featured text-decoration-none" title="<?= htmlspecialchars((string) (t('engineer_visits_open_log') ?? 'Открыть журнал выездов'), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="bento-kpi-top">
                     <span class="bento-kpi-label"><?= htmlspecialchars((string) (t('engineer_visits_earned_title') ?? 'Заработано на исправлениях / выездах инженера'), ENT_QUOTES, 'UTF-8') ?></span>
                     <span class="bento-kpi-icon"><i class="uil-wrench"></i></span>
@@ -546,7 +610,7 @@ $payload_json = json_encode(
                     <span class="bento-pill"><?= htmlspecialchars((string) (t('engineer_visits_count') ?? 'Выездов'), ENT_QUOTES, 'UTF-8') ?>: <?= number_format($engineer_visits_count, 0, ',', ' ') ?></span>
                     <span><?= (int) $current_year ?>: <?= htmlspecialchars(iptvDashEur($engineer_visits_year), ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
-            </article>
+            </a>
         </section>
 
         <!-- Row 2: Full-Width Hero Spline Area Chart -->
@@ -796,6 +860,7 @@ $payload_json = json_encode(
                 <div class="d-flex flex-wrap gap-2">
                     <a href="#" id="indexBtnExtend" class="btn btn-success"><?= htmlspecialchars((string) t('extend_subscription_title'), ENT_QUOTES, 'UTF-8') ?></a>
                     <a href="#" id="indexBtnEdit" class="btn btn-primary"><?= htmlspecialchars((string) t('edit_client'), ENT_QUOTES, 'UTF-8') ?></a>
+                    <a href="#" id="indexBtnVisits" class="btn btn-gold"><i class="uil-wrench me-1"></i><?= htmlspecialchars((string) (t('engineer_visits_nav') ?? 'Выезды инженера'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= htmlspecialchars((string) t('close'), ENT_QUOTES, 'UTF-8') ?></button>
             </div>
@@ -1349,8 +1414,39 @@ $payload_json = json_encode(
             .then(data => {
                 if (!data.success || !data.client) return;
                 const client = data.client;
-                const visitFee = parseFloat(client.engineer_visit_fee || 0);
+                const visitsList = Array.isArray(client.engineer_visits) ? client.engineer_visits : [];
+                const visitsCount = Number.isFinite(Number(client.engineer_visits_count))
+                    ? Number(client.engineer_visits_count)
+                    : visitsList.length;
+                const visitsTotal = Number.isFinite(Number(client.engineer_visits_total))
+                    ? Number(client.engineer_visits_total)
+                    : parseFloat(client.engineer_visit_fee || 0);
                 const visitNote = client.engineer_visit_note || '';
+
+                let visitsSectionHtml = '';
+                if (visitsCount > 0 || visitsTotal > 0 || visitsList.length > 0) {
+                    const recentItems = visitsList.slice(0, 5).map(v => `
+                        <li class="d-flex justify-content-between align-items-start gap-2 py-1" style="border-bottom:1px solid rgba(255,255,255,0.07);">
+                            <div style="min-width:0;">
+                                <small class="text-muted d-block">${escapeHtml(v.visit_date || v.created_at || '')}</small>
+                                <span>${escapeHtml(v.work_done || '')}</span>
+                            </div>
+                            <strong class="flex-shrink-0" style="color:#E7C98A;">€${parseFloat(v.cost || 0).toFixed(2)}</strong>
+                        </li>
+                    `).join('');
+                    visitsSectionHtml = `
+                        <div class="mt-3 p-3 rounded" style="background:rgba(212,175,106,0.10);border:1px solid rgba(212,175,106,0.28);">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <strong style="color:#E7C98A;"><i class="uil-wrench me-1"></i><?= htmlspecialchars((string) (t('engineer_visit_history') ?? 'История выездов инженера'), ENT_QUOTES, 'UTF-8') ?></strong>
+                                <span class="bento-badge bento-badge--gold">${visitsCount}× &middot; €${visitsTotal.toFixed(2)}</span>
+                            </div>
+                            ${recentItems
+                                ? `<ul class="list-unstyled mb-0 small">${recentItems}</ul>`
+                                : (visitNote ? `<p class="mb-0 small">${escapeHtml(visitNote)}</p>` : '')}
+                        </div>
+                    `;
+                }
+
                 const html = `
                     <div class="row">
                         <div class="col-md-6">
@@ -1384,7 +1480,7 @@ $payload_json = json_encode(
                             <p><strong><?= htmlspecialchars((string) t('paid_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${parseFloat(client.paid || 0).toFixed(2)}</p>
                             <p><strong><?= htmlspecialchars((string) t('provider_cost_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${parseFloat(client.provider_cost || 0).toFixed(2)}</p>
                             <p><strong><?= htmlspecialchars((string) t('my_earned_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${parseFloat(client.earned || 0).toFixed(2)}</p>
-                            ${visitFee > 0 ? `<p style="color:#E7C98A;"><strong><?= htmlspecialchars((string) (t('engineer_visit_fee') ?? 'Платный выезд инженера (€)'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${visitFee.toFixed(2)}${visitNote ? ' — ' + escapeHtml(visitNote) : ''}</p>` : ''}
+                            ${visitsSectionHtml}
                             <hr>
                             <p><strong><?= htmlspecialchars((string) t('notes'), ENT_QUOTES, 'UTF-8') ?>:</strong></p>
                             <div class="bg-dark p-2 rounded text-white">${escapeHtml(client.notes) || '<?= htmlspecialchars((string) t('none'), ENT_QUOTES, 'UTF-8') ?>'}</div>
@@ -1394,6 +1490,10 @@ $payload_json = json_encode(
                 document.getElementById('indexClientInfo').innerHTML = html;
                 document.getElementById('indexBtnExtend').href = 'pages/tv_clients.php#extend-' + encodeURIComponent(client.id);
                 document.getElementById('indexBtnEdit').href = 'pages/tv_clients.php#edit-' + encodeURIComponent(client.id);
+                const visitsBtn = document.getElementById('indexBtnVisits');
+                if (visitsBtn) {
+                    visitsBtn.href = 'pages/engineer_visits.php?client_id=' + encodeURIComponent(client.id);
+                }
                 const viewModal = new bootstrap.Modal(document.getElementById('viewIndexModal'));
                 viewModal.show();
             })

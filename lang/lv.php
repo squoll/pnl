@@ -110,4 +110,23 @@ return [
     'chart_total_revenue' => 'Kopējie ieņēmumi',
     'insight_title' => 'Analītiskais ieskats',
     'dashboard_period' => 'Periods',
+
+    // Engineer Visits Log (tv_engineer_visits)
+    'engineer_visits_nav' => 'Inženiera izsaukumi',
+    'engineer_visits_log_title' => 'Inženiera izsaukumu žurnāls',
+    'engineer_visits_log_subtitle' => 'Izsaukumu, veikto labojumu un darbu izmaksu uzskaite katram klientam',
+    'engineer_visit_add' => 'Reģistrēt izsaukumu',
+    'engineer_visit_date' => 'Izsaukuma datums un laiks',
+    'engineer_visit_work_done' => 'Veiktie darbi / labojumi',
+    'engineer_visit_cost' => 'Izmaksas (€)',
+    'engineer_visit_engineer' => 'Inženieris',
+    'engineer_visits_client_count' => 'Izsaukumu skaits',
+    'engineer_visits_unique_clients' => 'Apkalpotie klienti',
+    'engineer_visits_avg_cost' => 'Vidējā izsaukuma cena',
+    'engineer_visits_empty' => 'Inženiera izsaukumi vēl nav reģistrēti.',
+    'engineer_visit_added_success' => 'Inženiera izsaukums veiksmīgi reģistrēts!',
+    'engineer_visit_deleted_success' => 'Izsaukuma ieraksts dzēsts.',
+    'engineer_visit_delete_confirm' => 'Dzēst šo inženiera izsaukuma ierakstu?',
+    'engineer_visit_history' => 'Inženiera izsaukumu vēsture',
+    'engineer_visits_open_log' => 'Atvērt izsaukumu žurnālu',
 ];

@@ -420,12 +420,12 @@ include '../includes/header.php';
                         <small style="color:#94A3B8;"><?= htmlspecialchars(t('map_clients_with_address'), ENT_QUOTES, 'UTF-8') ?></small>
                     </div>
                     <div class="col-6">
-                        <div class="stats-value"><?= $clients_geocoded ?></div>
+                        <div class="stats-value" id="stat-geocoded-count"><?= $clients_geocoded ?></div>
                         <small style="color:#94A3B8;"><?= htmlspecialchars(t('map_clients_geocoded'), ENT_QUOTES, 'UTF-8') ?></small>
                     </div>
                 </div>
                 <div class="progress geocode-progress">
-                    <div class="progress-bar" role="progressbar" style="width: <?= $geocoding_percentage ?>%">
+                    <div class="progress-bar" id="stat-geocode-bar" role="progressbar" style="width: <?= $geocoding_percentage ?>%">
                         <?= $geocoding_percentage ?>%
                     </div>
                 </div>
@@ -463,7 +463,7 @@ include '../includes/header.php';
                 </div>
                 <div class="p-3 d-grid gap-2">
                     <button type="button" id="geocode-all" class="btn btn-teal w-100">
-                        <i class="uil uil-location-point"></i> <?= htmlspecialchars(t('map_geocode_all'), ENT_QUOTES, 'UTF-8') ?> (<?= $failed_count ?>)
+                        <i class="uil uil-location-point"></i> <?= htmlspecialchars(t('map_geocode_all'), ENT_QUOTES, 'UTF-8') ?> (<span id="geocode-all-count"><?= $failed_count ?></span>)
                     </button>
                     <button type="button" id="center-map" class="btn btn-glass w-100">
                         <i class="uil uil-crosshair"></i> <?= htmlspecialchars(t('map_center'), ENT_QUOTES, 'UTF-8') ?>
@@ -489,6 +489,7 @@ include '../includes/header.php';
         </div>
 
         <div class="col-md-8 order-1 order-md-2">
+            <div id="map-action-notice" class="d-none mb-3" style="padding:12px 16px;border-radius:12px;font-size:13.5px;font-weight:500;"></div>
             <div class="map-container geo-map-dark">
                 <div id="geocoding-progress" class="d-none" style="position:absolute;top:12px;left:54px;right:12px;z-index:1000;background:rgba(10,19,29,0.92);border:1px solid rgba(45,212,191,0.34);border-radius:12px;padding:12px 14px;color:#5EEAD4;">
                     <div class="d-flex justify-content-between align-items-center">
@@ -566,10 +567,27 @@ include '../includes/header.php';
 <script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
 <script src="../js/address-map.js"></script>
 <script>
-    const mapCsrfToken = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    const clients = <?= json_encode($clients_for_map, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    const allClients = <?= json_encode($all_clients_payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    const selectedClient = <?= json_encode($selected_client, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+document.addEventListener('DOMContentLoaded', function () {
+    const mapCsrfToken = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '""' ?>;
+    const clients = <?= json_encode($clients_for_map, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]' ?>;
+    const allClients = <?= json_encode($all_clients_payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]' ?>;
+    const selectedClient = <?= json_encode($selected_client, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: 'null' ?>;
+    const totalWithAddress = <?= (int) $clients_with_address ?>;
+
+    // Надёжный локальный fallback на случай, если ../js/address-map.js закеширован или не загрузился
+    const isValidCoord = (typeof window.iptvIsValidCoord === 'function')
+        ? window.iptvIsValidCoord
+        : function (lat, lng) {
+            if (lat === null || lng === null || lat === undefined || lng === undefined) return false;
+            const sLat = String(lat).trim();
+            const sLng = String(lng).trim();
+            if (sLat === '' || sLng === '' || sLat.toLowerCase() === 'null' || sLng.toLowerCase() === 'null') return false;
+            const nLat = Number(sLat);
+            const nLng = Number(sLng);
+            if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return false;
+            if (Math.abs(nLat) < 0.000001 && Math.abs(nLng) < 0.000001) return false;
+            return nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180;
+        };
 
     function escapeHtml(str) {
         if (str === null || str === undefined) return '';
@@ -581,31 +599,56 @@ include '../includes/header.php';
             .replace(/'/g, '&#39;');
     }
 
-    const map = L.map('map').setView([56.9496, 24.1052], 10);
+    function showMapNotice(type, message) {
+        const box = document.getElementById('map-action-notice');
+        if (!box) return;
+        const styles = {
+            info: 'background:rgba(45,212,191,0.14);border:1px solid rgba(45,212,191,0.34);color:#5EEAD4;',
+            success: 'background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.34);color:#6EE7B7;',
+            warn: 'background:rgba(234,179,8,0.14);border:1px solid rgba(234,179,8,0.34);color:#FDE047;',
+            error: 'background:rgba(248,113,113,0.16);border:1px solid rgba(248,113,113,0.36);color:#FCA5A5;',
+        };
+        box.setAttribute('style', 'padding:12px 16px;border-radius:12px;font-size:13.5px;font-weight:500;' + (styles[type] || styles.info));
+        box.textContent = message;
+        box.classList.remove('d-none');
+    }
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-        maxZoom: 19,
-    }).addTo(map);
+    let map = null;
+    let markers = null;
 
-    const markers = L.markerClusterGroup({
-        showCoverageOnHover: false,
-        zoomToBoundsOnClick: true,
-        spiderfyOnMaxZoom: true,
-        removeOutsideVisibleBounds: false,
-        animate: true,
-        animateAddingMarkers: false,
-        disableClusteringAtZoom: 17,
-        maxClusterRadius: 80,
-        iconCreateFunction: function (cluster) {
-            const count = cluster.getChildCount();
-            return L.divIcon({
-                html: '<div style="background:linear-gradient(135deg,#D4AF6A,#E7C98A);color:#060B11;border-radius:50%;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-weight:700;border:3px solid #0A141E;box-shadow:0 4px 14px rgba(0,0,0,0.5);">' + count + '</div>',
-                className: 'cluster-marker',
-                iconSize: L.point(40, 40),
+    if (typeof window.L === 'undefined') {
+        showMapNotice('error', 'Не удалось загрузить библиотеку карты Leaflet. Проверьте подключение к интернету.');
+    } else {
+        map = L.map('map').setView([56.9496, 24.1052], 10);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+            maxZoom: 19,
+        }).addTo(map);
+
+        if (typeof L.markerClusterGroup === 'function') {
+            markers = L.markerClusterGroup({
+                showCoverageOnHover: false,
+                zoomToBoundsOnClick: true,
+                spiderfyOnMaxZoom: true,
+                removeOutsideVisibleBounds: false,
+                animate: true,
+                animateAddingMarkers: false,
+                disableClusteringAtZoom: 17,
+                maxClusterRadius: 80,
+                iconCreateFunction: function (cluster) {
+                    const count = cluster.getChildCount();
+                    return L.divIcon({
+                        html: '<div style="background:linear-gradient(135deg,#D4AF6A,#E7C98A);color:#060B11;border-radius:50%;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-weight:700;border:3px solid #0A141E;box-shadow:0 4px 14px rgba(0,0,0,0.5);">' + count + '</div>',
+                        className: 'cluster-marker',
+                        iconSize: L.point(40, 40),
+                    });
+                },
             });
-        },
-    });
+        } else {
+            markers = L.featureGroup();
+        }
+    }
 
     function getDaysLeft(subscriptionDate, months) {
         if (!subscriptionDate) return 0;
@@ -673,171 +716,253 @@ include '../includes/header.php';
         `;
     }
 
-    let selectedMarker = null;
-    clients.forEach((client) => {
-        if (!window.iptvIsValidCoord(client.lat, client.lon)) return;
-        const marker = L.marker([parseFloat(client.lat), parseFloat(client.lon)], {
-            icon: getMarkerIcon(getMarkerColor(client)),
-            title: client.name,
-        }).bindPopup(buildClientPopup(client, null));
-        markers.addLayer(marker);
-        if (selectedClient && client.id === selectedClient.id) {
-            selectedMarker = marker;
-        }
-    });
+    if (map && markers) {
+        let selectedMarker = null;
+        clients.forEach((client) => {
+            if (!isValidCoord(client.lat, client.lon)) return;
+            const marker = L.marker([parseFloat(client.lat), parseFloat(client.lon)], {
+                icon: getMarkerIcon(getMarkerColor(client)),
+                title: client.name,
+            }).bindPopup(buildClientPopup(client, null));
+            markers.addLayer(marker);
+            if (selectedClient && client.id === selectedClient.id) {
+                selectedMarker = marker;
+            }
+        });
 
-    map.addLayer(markers);
-    L.control.scale().addTo(map);
+        map.addLayer(markers);
+        L.control.scale().addTo(map);
 
-    if (selectedClient && selectedMarker) {
-        setTimeout(() => {
-            map.setView([parseFloat(selectedClient.lat), parseFloat(selectedClient.lon)], 16);
-            selectedMarker.openPopup();
-        }, 400);
-    } else {
-        const savedCenter = localStorage.getItem('mapCenter');
-        const savedZoom = localStorage.getItem('mapZoom');
-        if (savedCenter && savedZoom) {
-            try {
-                const center = JSON.parse(savedCenter);
-                if (Array.isArray(center) && center.length === 2) {
-                    map.setView(center, parseInt(savedZoom, 10) || 10);
-                }
-            } catch (e) {}
-        } else if (markers.getLayers().length > 0) {
-            map.fitBounds(markers.getBounds(), { padding: [36, 36], maxZoom: 14 });
+        if (selectedClient && selectedMarker) {
+            setTimeout(() => {
+                map.setView([parseFloat(selectedClient.lat), parseFloat(selectedClient.lon)], 16);
+                selectedMarker.openPopup();
+            }, 400);
+        } else {
+            const savedCenter = localStorage.getItem('mapCenter');
+            const savedZoom = localStorage.getItem('mapZoom');
+            if (savedCenter && savedZoom) {
+                try {
+                    const center = JSON.parse(savedCenter);
+                    if (Array.isArray(center) && center.length === 2) {
+                        map.setView(center, parseInt(savedZoom, 10) || 10);
+                    }
+                } catch (e) {}
+            } else if (markers.getLayers().length > 0) {
+                map.fitBounds(markers.getBounds(), { padding: [36, 36], maxZoom: 14 });
+            }
         }
+
+        map.on('moveend', function () {
+            const c = map.getCenter();
+            localStorage.setItem('mapCenter', JSON.stringify([c.lat, c.lng]));
+            localStorage.setItem('mapZoom', map.getZoom());
+        });
     }
 
-    map.on('moveend', function () {
-        const c = map.getCenter();
-        localStorage.setItem('mapCenter', JSON.stringify([c.lat, c.lng]));
-        localStorage.setItem('mapZoom', map.getZoom());
-    });
+    function updateStatsUi() {
+        const geocodedNow = allClients.filter(c => isValidCoord(c.latitude, c.longitude)).length;
+        const missingNow = Math.max(0, allClients.length - geocodedNow);
+        const pct = totalWithAddress > 0 ? Math.round((geocodedNow / totalWithAddress) * 100) : 0;
+
+        const cntEl = document.getElementById('stat-geocoded-count');
+        const barEl = document.getElementById('stat-geocode-bar');
+        const btnCntEl = document.getElementById('geocode-all-count');
+        if (cntEl) cntEl.textContent = String(geocodedNow);
+        if (barEl) {
+            barEl.style.width = pct + '%';
+            barEl.textContent = pct + '%';
+        }
+        if (btnCntEl) btnCntEl.textContent = String(missingNow);
+    }
 
     async function geocodeMissingClient(clientId, address) {
         try {
             const formData = new FormData();
             formData.append('ajax', 'geocode');
             formData.append('csrf_token', mapCsrfToken);
-            formData.append('client_id', clientId);
-            formData.append('address', address);
+            formData.append('client_id', String(clientId));
+            formData.append('address', String(address || ''));
 
             const response = await fetch('map.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'X-CSRF-Token': mapCsrfToken },
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': mapCsrfToken,
+                },
                 body: formData,
             });
-            const data = await response.json();
-            if (data.success && window.iptvIsValidCoord(data.lat, data.lon)) {
+
+            const rawText = await response.text();
+            let data = null;
+            try {
+                data = JSON.parse(rawText);
+            } catch (parseErr) {
+                return { success: false, status: response.status, error: `HTTP ${response.status}: некорректный ответ сервера` };
+            }
+
+            if (!response.ok) {
+                return {
+                    success: false,
+                    status: response.status,
+                    error: `HTTP ${response.status}: ${(data && data.error) ? data.error : 'Ошибка запроса'}`,
+                };
+            }
+
+            if (data && data.success && isValidCoord(data.lat, data.lon)) {
                 return {
                     success: true,
+                    status: response.status,
                     lat: parseFloat(data.lat),
                     lon: parseFloat(data.lon),
                     display_name: data.short_name || data.display_name || '',
                 };
             }
-            return { success: false, error: data.error || 'Not found' };
+            return { success: false, status: response.status, error: (data && data.error) ? data.error : 'Адрес не найден' };
         } catch (error) {
-            return { success: false, error: error.message };
+            return { success: false, status: 0, error: 'Ошибка сети: ' + (error.message || 'нет соединения') };
         }
     }
 
-    // Геокодирование ТОЛЬКО клиентов без валидных координат (существующие метки не трогаем!)
-    document.getElementById('geocode-all').addEventListener('click', async function () {
-        const clientsToGeocode = allClients.filter(c => !window.iptvIsValidCoord(c.latitude, c.longitude));
-        const total = clientsToGeocode.length;
-        if (total === 0) {
-            alert('Все клиенты с адресами уже имеют сохранённые координаты!');
-            return;
-        }
+    // Геокодирование ТОЛЬКО клиентов без валидных координат (существующие метки не перезаписываются)
+    const geocodeAllBtn = document.getElementById('geocode-all');
+    if (geocodeAllBtn) {
+        geocodeAllBtn.addEventListener('click', async function () {
+            const clientsToGeocode = allClients.filter(c => !isValidCoord(c.latitude, c.longitude));
+            const total = clientsToGeocode.length;
 
-        const btn = this;
-        const originalText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + <?= json_encode(t('map_js_processing'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-
-        const progressPanel = document.getElementById('geocoding-progress');
-        const progressBar = document.getElementById('progress-bar');
-        const progressText = document.getElementById('progress-text');
-        progressPanel.classList.remove('d-none');
-
-        let completed = 0;
-        let successful = 0;
-        let failed = 0;
-
-        progressText.textContent = `0/${total}`;
-        progressBar.style.width = '0%';
-
-        for (const client of clientsToGeocode) {
-            const result = await geocodeMissingClient(client.id, client.address);
-            completed++;
-            if (result.success) {
-                successful++;
-                client.latitude = result.lat;
-                client.longitude = result.lon;
-                const marker = L.marker([result.lat, result.lon], {
-                    icon: getMarkerIcon(getMarkerColor(client)),
-                    title: client.first_name,
-                }).bindPopup(buildClientPopup(client, result.display_name));
-                markers.addLayer(marker);
-            } else {
-                failed++;
+            if (total === 0) {
+                showMapNotice('info', 'У всех клиентов с адресами уже есть сохранённые координаты.');
+                return;
             }
-            const pct = Math.round((completed / total) * 100);
-            progressBar.style.width = `${pct}%`;
-            progressText.textContent = `${completed}/${total} (✓ ${successful}, ✗ ${failed})`;
-            await new Promise(resolve => setTimeout(resolve, 1050));
-        }
 
-        if (markers.getLayers().length > 0) {
-            map.fitBounds(markers.getBounds(), { padding: [36, 36], maxZoom: 15 });
-        }
-        setTimeout(() => progressPanel.classList.add('d-none'), 3000);
-        btn.disabled = false;
-        btn.innerHTML = originalText;
-        alert(<?= json_encode(t('map_js_completed'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> + `\n✓ ${successful} / ✗ ${failed} / ${completed}`);
-    });
+            const btn = this;
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + <?= json_encode(t('map_js_processing'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
-    document.getElementById('center-map').addEventListener('click', function () {
-        if (markers.getLayers().length > 0) {
-            map.fitBounds(markers.getBounds(), { padding: [36, 36] });
-        } else {
-            map.setView([56.9496, 24.1052], 10);
-        }
-    });
+            const progressPanel = document.getElementById('geocoding-progress');
+            const progressBar = document.getElementById('progress-bar');
+            const progressText = document.getElementById('progress-text');
+            if (progressPanel) progressPanel.classList.remove('d-none');
 
-    document.getElementById('show-all').addEventListener('click', function () {
-        if (markers.getLayers().length > 0) {
-            map.fitBounds(markers.getBounds(), { padding: [36, 36] });
-        }
-    });
+            let completed = 0;
+            let successful = 0;
+            let failed = 0;
+            let lastError = '';
+
+            if (progressText) progressText.textContent = `Геокодировано 0/${total}`;
+            if (progressBar) progressBar.style.width = '0%';
+            showMapNotice('info', `Запущено геокодирование: 0/${total}...`);
+
+            for (const client of clientsToGeocode) {
+                const result = await geocodeMissingClient(client.id, client.address);
+                completed++;
+
+                if (result.success) {
+                    successful++;
+                    client.latitude = result.lat;
+                    client.longitude = result.lon;
+                    if (map && markers) {
+                        const marker = L.marker([result.lat, result.lon], {
+                            icon: getMarkerIcon(getMarkerColor(client)),
+                            title: client.first_name,
+                        }).bindPopup(buildClientPopup(client, result.display_name));
+                        markers.addLayer(marker);
+                    }
+                    const failedRow = document.getElementById(`failed-row-${client.id}`);
+                    if (failedRow) failedRow.remove();
+                    updateStatsUi();
+                } else {
+                    failed++;
+                    lastError = result.error || 'Не найден';
+                    // Если сервер вернул 401 или 403 (сессия/CSRF), прерываем цикл сразу с понятным сообщением
+                    if (result.status === 401 || result.status === 403) {
+                        showMapNotice('error', `${lastError}. Обновите страницу и повторите попытку.`);
+                        break;
+                    }
+                }
+
+                const pct = Math.round((completed / total) * 100);
+                if (progressBar) progressBar.style.width = `${pct}%`;
+                if (progressText) progressText.textContent = `Геокодировано ${completed}/${total} (✓ ${successful}, ✗ ${failed})`;
+
+                if (completed < total) {
+                    await new Promise(resolve => setTimeout(resolve, 1050));
+                }
+            }
+
+            if (map && markers && markers.getLayers().length > 0) {
+                try {
+                    map.fitBounds(markers.getBounds(), { padding: [36, 36], maxZoom: 15 });
+                } catch (e) {}
+            }
+
+            setTimeout(() => {
+                if (progressPanel) progressPanel.classList.add('d-none');
+            }, 3500);
+
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+            updateStatsUi();
+
+            if (successful > 0 && failed === 0) {
+                showMapNotice('success', `Геокодирование завершено: успешно определено ${successful} из ${completed}.`);
+            } else if (successful > 0 && failed > 0) {
+                showMapNotice('warn', `Геокодирование завершено: успешно ${successful}, не найдено/ошибок ${failed} (последняя: ${lastError}).`);
+            } else if (failed > 0 && !lastError.startsWith('HTTP 401') && !lastError.startsWith('HTTP 403')) {
+                showMapNotice('error', `Не удалось геокодировать адреса (${failed} из ${completed}). Причина: ${lastError}`);
+            }
+        });
+    }
+
+    const centerBtn = document.getElementById('center-map');
+    if (centerBtn) {
+        centerBtn.addEventListener('click', function () {
+            if (map && markers && markers.getLayers().length > 0) {
+                map.fitBounds(markers.getBounds(), { padding: [36, 36] });
+            } else if (map) {
+                map.setView([56.9496, 24.1052], 10);
+            }
+        });
+    }
+
+    const showAllBtn = document.getElementById('show-all');
+    if (showAllBtn) {
+        showAllBtn.addEventListener('click', function () {
+            if (map && markers && markers.getLayers().length > 0) {
+                map.fitBounds(markers.getBounds(), { padding: [36, 36] });
+            }
+        });
+    }
 
     // Серверный автокомплит для таблицы нераспознанных адресов
-    document.querySelectorAll('.failed-address-input').forEach(input => {
-        const clientId = input.dataset.clientId;
-        new window.IptvAddressAutocomplete({
-            geocodeUrl: '../api/geocode.php',
-            csrfToken: mapCsrfToken,
-            input: input,
-            latInput: document.querySelector(`.failed-lat[data-client-id="${clientId}"]`),
-            lngInput: document.querySelector(`.failed-lon[data-client-id="${clientId}"]`),
-            dropdown: document.querySelector(`.failed-suggestions-${clientId}`),
-            country: '',
+    if (typeof window.IptvAddressAutocomplete === 'function') {
+        document.querySelectorAll('.failed-address-input').forEach(input => {
+            const clientId = input.dataset.clientId;
+            new window.IptvAddressAutocomplete({
+                geocodeUrl: '../api/geocode.php',
+                csrfToken: mapCsrfToken,
+                input: input,
+                latInput: document.querySelector(`.failed-lat[data-client-id="${clientId}"]`),
+                lngInput: document.querySelector(`.failed-lon[data-client-id="${clientId}"]`),
+                dropdown: document.querySelector(`.failed-suggestions-${clientId}`),
+                country: '',
+            });
         });
-    });
+    }
 
     // Сохранение уточнённого адреса с CSRF
     document.querySelectorAll('.update-failed-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', async function () {
             const clientId = this.dataset.clientId;
             const addressInput = document.querySelector(`.failed-address-input[data-client-id="${clientId}"]`);
             const latInput = document.querySelector(`.failed-lat[data-client-id="${clientId}"]`);
             const lonInput = document.querySelector(`.failed-lon[data-client-id="${clientId}"]`);
 
-            if (!window.iptvIsValidCoord(latInput.value, lonInput.value)) {
-                alert(<?= json_encode(t('map_select_address_first'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+            if (!isValidCoord(latInput.value, lonInput.value)) {
+                showMapNotice('warn', <?= json_encode(t('map_select_address_first'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
                 return;
             }
 
@@ -845,38 +970,38 @@ include '../includes/header.php';
             const originalHtml = this.innerHTML;
             this.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
 
-            const formData = new FormData();
-            formData.append('ajax', 'update_address');
-            formData.append('csrf_token', mapCsrfToken);
-            formData.append('client_id', clientId);
-            formData.append('address', addressInput.value);
-            formData.append('latitude', latInput.value);
-            formData.append('longitude', lonInput.value);
+            try {
+                const formData = new FormData();
+                formData.append('ajax', 'update_address');
+                formData.append('csrf_token', mapCsrfToken);
+                formData.append('client_id', clientId);
+                formData.append('address', addressInput.value);
+                formData.append('latitude', latInput.value);
+                formData.append('longitude', lonInput.value);
 
-            fetch('map.php', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'X-CSRF-Token': mapCsrfToken },
-                body: formData,
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
+                const response = await fetch('map.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-Token': mapCsrfToken },
+                    body: formData,
+                });
+                const data = await response.json();
+                if (response.ok && data.success) {
                     const row = document.getElementById(`failed-row-${clientId}`);
                     if (row) row.remove();
                     location.reload();
                 } else {
-                    alert('Error: ' + (data.error || 'Unknown error'));
+                    showMapNotice('error', `HTTP ${response.status}: ${(data && data.error) ? data.error : 'Ошибка сохранения'}`);
                     this.disabled = false;
                     this.innerHTML = originalHtml;
                 }
-            })
-            .catch(() => {
-                alert('Network error');
+            } catch (err) {
+                showMapNotice('error', 'Ошибка сети при сохранении адреса');
                 this.disabled = false;
                 this.innerHTML = originalHtml;
-            });
+            }
         });
     });
+});
 </script>
 <?php include '../includes/footer.php'; ?>

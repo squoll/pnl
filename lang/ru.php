@@ -452,4 +452,23 @@ return [
     'chart_total_revenue' => 'Итого доход',
     'insight_title' => 'Аналитический инсайт',
     'dashboard_period' => 'Период',
+
+    // Engineer Visits Log (tv_engineer_visits)
+    'engineer_visits_nav' => 'Выезды инженера',
+    'engineer_visits_log_title' => 'Журнал выездов инженера',
+    'engineer_visits_log_subtitle' => 'Учёт выездов, выполненных исправлений и стоимости работ по каждому клиенту',
+    'engineer_visit_add' => 'Записать выезд',
+    'engineer_visit_date' => 'Дата и время выезда',
+    'engineer_visit_work_done' => 'Что делал / что исправлял',
+    'engineer_visit_cost' => 'Стоимость (€)',
+    'engineer_visit_engineer' => 'Инженер',
+    'engineer_visits_client_count' => 'Сколько раз выезжал',
+    'engineer_visits_unique_clients' => 'Обслужено клиентов',
+    'engineer_visits_avg_cost' => 'Средняя стоимость выезда',
+    'engineer_visits_empty' => 'Выезды инженера ещё не записаны.',
+    'engineer_visit_added_success' => 'Выезд инженера успешно записан!',
+    'engineer_visit_deleted_success' => 'Запись о выезде удалена.',
+    'engineer_visit_delete_confirm' => 'Удалить эту запись о выезде инженера?',
+    'engineer_visit_history' => 'История выездов инженера',
+    'engineer_visits_open_log' => 'Открыть журнал выездов',
 ];

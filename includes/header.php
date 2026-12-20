@@ -39,6 +39,7 @@ if (isset($conn) && $conn instanceof PDO) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#060B11">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>IPTV Dashboard</title>
@@ -97,6 +98,12 @@ if (isset($conn) && $conn instanceof PDO) {
                 <?php if ($expiring_soon > 0): ?>
                     <span class="badge bg-danger rounded-pill ms-auto"><?= (int) $expiring_soon ?></span>
                 <?php endif; ?>
+            </a>
+        </li>
+        <li class="<?= $is_active('engineer_visits.php') ?>">
+            <a href="<?= $pages_path ?>engineer_visits.php" class="text-decoration-none">
+                <i class="uil-wrench"></i>
+                <span><?= htmlspecialchars((string) (t('engineer_visits_nav') ?? 'Выезды инженера'), ENT_QUOTES, 'UTF-8') ?></span>
             </a>
         </li>
         <li class="<?= $is_active('tv_providers.php') ?>">

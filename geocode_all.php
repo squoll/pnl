@@ -147,8 +147,8 @@ $total = count($clients);
     </div>
 
     <script>
-        const clients = <?= json_encode($clients, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
-        const csrfToken = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        const clients = <?= json_encode($clients, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?: '[]' ?>;
+        const csrfToken = <?= json_encode($csrf_token, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?: '""' ?>;
         let current = 0;
         const total = <?= (int) $total ?>;
 
@@ -195,12 +195,19 @@ $total = count($clients);
                     }),
                 });
 
-                const result = await response.json();
+                const rawText = await response.text();
+                let result = null;
+                try { result = JSON.parse(rawText); } catch (e) {}
 
-                if (result.success) {
+                if (response.ok && result && result.success) {
                     addLog(`✓ ${client.first_name}: ${client.address} → ${result.short_name || result.display_name}`, 'success');
                 } else {
-                    addLog(`✗ ${client.first_name}: ${client.address} — ${result.error || 'Не найден'}`, 'danger');
+                    const errMsg = (result && result.error) ? result.error : `HTTP ${response.status}`;
+                    addLog(`✗ ${client.first_name}: ${client.address} — ${errMsg}`, 'danger');
+                    if (response.status === 401 || response.status === 403) {
+                        document.getElementById('status').textContent = `Остановлено (${errMsg}). Обновите страницу.`;
+                        return;
+                    }
                 }
             } catch (error) {
                 addLog(`✗ ${client.first_name}: ${client.address} — Ошибка сети`, 'danger');

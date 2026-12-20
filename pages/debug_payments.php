@@ -254,6 +254,7 @@ try {
 
     <div class="mt-3 d-flex flex-wrap gap-2">
         <a href="tv_clients.php" class="dp-btn-teal"><?= htmlspecialchars(t('back_to_clients'), ENT_QUOTES, 'UTF-8') ?></a>
+        <a href="engineer_visits.php" class="dp-btn-glass" style="color:#E7C98A;border-color:rgba(212,175,106,0.36);"><?= htmlspecialchars(debugPayTr('engineer_visits_open_log', 'Журнал выездов инженера'), ENT_QUOTES, 'UTF-8') ?></a>
         <a href="../index.php" class="dp-btn-glass"><?= htmlspecialchars(t('back_to_home'), ENT_QUOTES, 'UTF-8') ?></a>
     </div>
 </div>

@@ -3,6 +3,7 @@
 include_once '../includes/auth.php';
 require_once '../includes/i18n.php';
 require_once '../api/geocode.php';
+require_once '../api/engineer_visits.php';
 
 if (!isLoggedIn()) {
     header('Location: ../login.php');
@@ -110,6 +111,7 @@ function recordTvPayment(PDO $conn, bool $hasPaymentType, int $clientId, int $ye
 }
 
 $schemaCaps = ensureTvClientsSchema($conn);
+$hasVisitsTable = ensureEngineerVisitsTable($conn);
 
 $error = null;
 $success = null;
@@ -195,7 +197,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         recordTvPayment($conn, $schemaCaps['payment_type'], $clientId, $subYear, $paid, $provider_cost, $earned, 'subscription', $subscription_date . ' 00:00:00');
                     }
                     if ($engineer_visit_fee > 0) {
-                        recordTvPayment($conn, $schemaCaps['payment_type'], $clientId, $subYear, $engineer_visit_fee, 0.00, $engineer_visit_fee, 'engineer_visit', date('Y-m-d H:i:s'));
+                        if ($hasVisitsTable) {
+                            try {
+                                addEngineerVisitRecord($conn, $clientId, date('Y-m-d H:i:s'), $engineer_visit_note !== '' ? $engineer_visit_note : 'Платный выезд инженера', $engineer_visit_fee, $currentUser);
+                            } catch (Exception $eV) {
+                                error_log('tv_clients inline add visit error: ' . $eV->getMessage());
+                            }
+                        } else {
+                            recordTvPayment($conn, $schemaCaps['payment_type'], $clientId, $subYear, $engineer_visit_fee, 0.00, $engineer_visit_fee, 'engineer_visit', date('Y-m-d H:i:s'));
+                        }
                     }
 
                     try {
@@ -428,8 +438,30 @@ try {
         $summary['engineer_visit_total'] = (float) $row['engineer_visit_total'];
         $summary['engineer_visit_count'] = (int) $row['engineer_visit_count'];
     }
+    if ($hasVisitsTable) {
+        $vRow = $conn->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(cost), 0) AS total_cost FROM tv_engineer_visits")->fetch(PDO::FETCH_ASSOC);
+        if ($vRow && ((int) $vRow['cnt'] > 0 || $summary['engineer_visit_total'] == 0.0)) {
+            $summary['engineer_visit_count'] = (int) $vRow['cnt'];
+            $summary['engineer_visit_total'] = (float) $vRow['total_cost'];
+        }
+    }
 } catch (PDOException $e) {
     error_log('tv_clients summary error: ' . $e->getMessage());
+}
+
+// Статистика выездов по каждому клиенту (кол-во выездов и общая сумма)
+$visitsByClient = [];
+if ($hasVisitsTable) {
+    try {
+        foreach ($conn->query("SELECT client_id, COUNT(*) AS cnt, COALESCE(SUM(cost), 0) AS total_cost FROM tv_engineer_visits GROUP BY client_id")->fetchAll(PDO::FETCH_ASSOC) as $vr) {
+            $visitsByClient[(int) $vr['client_id']] = [
+                'count' => (int) $vr['cnt'],
+                'total' => (float) $vr['total_cost'],
+            ];
+        }
+    } catch (PDOException $e) {
+        error_log('tv_clients visitsByClient error: ' . $e->getMessage());
+    }
 }
 
 // Поиск, фильтр и сортировка
@@ -877,7 +909,10 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
             <h1 class="fs-3 mb-1"><?= htmlspecialchars(t('clients_manage'), ENT_QUOTES, 'UTF-8') ?></h1>
             <p class="mb-0" style="color:#94A3B8;"><?= htmlspecialchars(t('clients_total'), ENT_QUOTES, 'UTF-8') ?>: <strong style="color:#F8FAFC;"><?= count($clients) ?></strong></p>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <a href="engineer_visits.php" class="btn btn-glass btn-sm px-3" style="color:#E7C98A;border-color:rgba(212,175,106,0.36);">
+                <i class="uil-wrench me-1"></i> <?= htmlspecialchars(tvClientsTr('engineer_visits_open_log', 'Журнал выездов'), ENT_QUOTES, 'UTF-8') ?>
+            </a>
             <a href="add_client.php" class="btn btn-teal btn-sm px-3">
                 <i class="uil-user-plus me-1"></i> <?= htmlspecialchars(t('add_client'), ENT_QUOTES, 'UTF-8') ?>
             </a>
@@ -899,11 +934,11 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
             <div class="tvc-kpi-value">€<?= number_format($summary['subscription_earned'], 2, '.', ' ') ?></div>
             <div class="tvc-kpi-sub"><?= htmlspecialchars(t('paid_eur_short'), ENT_QUOTES, 'UTF-8') ?>: €<?= number_format($summary['subscription_paid'], 2, '.', ' ') ?></div>
         </div>
-        <div class="tvc-kpi-card tvc-kpi-card--gold">
+        <a href="engineer_visits.php" class="tvc-kpi-card tvc-kpi-card--gold text-decoration-none">
             <div class="tvc-kpi-label"><?= htmlspecialchars(tvClientsTr('engineer_visits_earned_title', 'Заработано на исправлениях / выездах инженера'), ENT_QUOTES, 'UTF-8') ?></div>
-            <div class="tvc-kpi-value">€<?= number_format($summary['engineer_visit_total'], 2, '.', ' ') ?></div>
-            <div class="tvc-kpi-sub"><?= htmlspecialchars(tvClientsTr('engineer_visits_count', 'Платных выездов'), ENT_QUOTES, 'UTF-8') ?>: <?= $summary['engineer_visit_count'] ?> · <?= htmlspecialchars(tvClientsTr('engineer_visits_all_time', 'отдельно от подписок'), ENT_QUOTES, 'UTF-8') ?></div>
-        </div>
+            <div class="tvc-kpi-value" id="kpi-engineer-total">€<?= number_format($summary['engineer_visit_total'], 2, '.', ' ') ?></div>
+            <div class="tvc-kpi-sub"><?= htmlspecialchars(tvClientsTr('engineer_visits_count', 'Выездов'), ENT_QUOTES, 'UTF-8') ?>: <span id="kpi-engineer-count"><?= $summary['engineer_visit_count'] ?></span> · <?= htmlspecialchars(tvClientsTr('engineer_visits_open_log', 'Открыть журнал'), ENT_QUOTES, 'UTF-8') ?> →</div>
+        </a>
         <div class="tvc-kpi-card">
             <div class="tvc-kpi-label">Итого прибыль (подписки + выезды)</div>
             <div class="tvc-kpi-value" style="color:#34D399;">€<?= number_format($summary['subscription_earned'] + $summary['engineer_visit_total'], 2, '.', ' ') ?></div>
@@ -1149,7 +1184,9 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                                     }
                                     [$cLat, $cLng] = iptvSanitizeLatLngPair($client['latitude'] ?? null, $client['longitude'] ?? null);
                                     $hasCoords = ($cLat !== null && $cLng !== null);
-                                    $visitFee = (float) ($client['engineer_visit_fee'] ?? 0);
+                                    $cidInt = (int) $client['id'];
+                                    $visitCountRow = isset($visitsByClient[$cidInt]) ? $visitsByClient[$cidInt]['count'] : 0;
+                                    $visitFee = isset($visitsByClient[$cidInt]) ? $visitsByClient[$cidInt]['total'] : (float) ($client['engineer_visit_fee'] ?? 0);
                                     $visitNote = trim((string) ($client['engineer_visit_note'] ?? ''));
                                 ?>
                                 <tr>
@@ -1186,9 +1223,11 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                                             <span class="tvc-status-pill tvc-status-pill--ok"><?= htmlspecialchars(t('active'), ENT_QUOTES, 'UTF-8') ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td data-label="<?= htmlspecialchars(tvClientsTr('engineer_visit_fee_short', 'Выезд инженера'), ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php if ($visitFee > 0): ?>
-                                            <span class="tvc-fee-badge">€<?= number_format($visitFee, 2, '.', ' ') ?></span>
+                                    <td data-label="<?= htmlspecialchars(tvClientsTr('engineer_visit_fee_short', 'Выезд инженера'), ENT_QUOTES, 'UTF-8') ?>" id="client-visit-cell-<?= $cidInt ?>">
+                                        <?php if ($visitCountRow > 0 || $visitFee > 0): ?>
+                                            <button type="button" class="tvc-fee-badge" style="cursor:pointer;" onclick="openEngineerVisits(<?= $cidInt ?>)">
+                                                <?= $visitCountRow > 0 ? ($visitCountRow . '× · ') : '' ?>€<?= number_format($visitFee, 2, '.', ' ') ?>
+                                            </button>
                                             <?php if ($visitNote !== ''): ?>
                                                 <div class="tvc-fee-note"><?= htmlspecialchars($visitNote, ENT_QUOTES, 'UTF-8') ?></div>
                                             <?php endif; ?>
@@ -1198,7 +1237,8 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                                     </td>
                                     <td class="text-nowrap td-actions" data-label="<?= htmlspecialchars(t('actions'), ENT_QUOTES, 'UTF-8') ?>">
                                         <div class="btn-group" role="group">
-                                            <button type="button" class="btn btn-sm btn-glass" style="color:#E7C98A;" onclick="editClient(<?= (int) $client['id'] ?>)" title="<?= htmlspecialchars(t('edit'), ENT_QUOTES, 'UTF-8') ?>"><i class="uil uil-edit"></i></button>
+                                            <button type="button" class="btn btn-sm btn-glass" style="color:#E7C98A;border-color:rgba(212,175,106,0.36);" onclick="openEngineerVisits(<?= $cidInt ?>)" title="<?= htmlspecialchars(tvClientsTr('engineer_visit_add', 'Выезды инженера'), ENT_QUOTES, 'UTF-8') ?>"><i class="uil uil-wrench"></i></button>
+                                            <button type="button" class="btn btn-sm btn-glass" style="color:#E7C98A;" onclick="editClient(<?= $cidInt ?>)" title="<?= htmlspecialchars(t('edit'), ENT_QUOTES, 'UTF-8') ?>"><i class="uil uil-edit"></i></button>
                                             <button type="button" class="btn btn-sm btn-glass" style="color:#5EEAD4;" onclick="extendSubscription(<?= (int) $client['id'] ?>)" title="<?= htmlspecialchars(t('extend'), ENT_QUOTES, 'UTF-8') ?>"><i class="uil uil-clock"></i></button>
                                             <button type="button" class="btn btn-sm btn-glass" style="color:#93C5FD;" onclick="viewClient(<?= (int) $client['id'] ?>)" title="<?= htmlspecialchars(t('view'), ENT_QUOTES, 'UTF-8') ?>"><i class="uil uil-eye"></i></button>
                                             <?php if (!empty($client['address'])): ?>
@@ -1403,6 +1443,82 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
             </div>
             <div class="modal-body" id="clientInfo"></div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-glass" data-bs-dismiss="modal"><?= htmlspecialchars(t('close'), ENT_QUOTES, 'UTF-8') ?></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно журнала выездов инженера по клиенту -->
+<div class="modal fade tvc-modal" id="engineerVisitsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" style="color:#E7C98A;">
+                    <i class="uil uil-wrench me-1"></i>
+                    <?= htmlspecialchars(tvClientsTr('engineer_visits_nav', 'Выезды инженера'), ENT_QUOTES, 'UTF-8') ?> — <span id="ev_modal_client_name"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= htmlspecialchars(t('close'), ENT_QUOTES, 'UTF-8') ?>"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="tvc-status-pill tvc-status-pill--ok">
+                        <?= htmlspecialchars(tvClientsTr('engineer_visits_client_count', 'Выездов'), ENT_QUOTES, 'UTF-8') ?>: <strong id="ev_modal_count">0</strong>
+                    </span>
+                    <span class="tvc-fee-badge">
+                        <?= htmlspecialchars(tvClientsTr('engineer_visits_earned_title', 'Заработано на исправлениях'), ENT_QUOTES, 'UTF-8') ?>: <strong id="ev_modal_total">€0.00</strong>
+                    </span>
+                </div>
+
+                <div id="ev_modal_alert" class="d-none mb-3" style="padding:10px 14px;border-radius:10px;font-size:13px;"></div>
+
+                <!-- Быстрая форма записи нового выезда -->
+                <div class="tvc-engineer-subbox mb-4">
+                    <div class="tvc-engineer-subbox-title"><i class="uil uil-plus-circle me-1"></i><?= htmlspecialchars(tvClientsTr('engineer_visit_add', 'Записать выезд инженера'), ENT_QUOTES, 'UTF-8') ?></div>
+                    <form id="engineerVisitAddForm" class="row g-3">
+                        <input type="hidden" id="ev_form_client_id" name="client_id" value="">
+                        <div class="col-md-5">
+                            <label class="form-label" style="color:#E7C98A;"><?= htmlspecialchars(tvClientsTr('engineer_visit_date', 'Дата и время'), ENT_QUOTES, 'UTF-8') ?></label>
+                            <input type="datetime-local" id="ev_form_date" name="visit_date" class="form-control">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" style="color:#E7C98A;"><?= htmlspecialchars(tvClientsTr('engineer_visit_cost', 'Стоимость (€)'), ENT_QUOTES, 'UTF-8') ?></label>
+                            <input type="number" step="0.01" min="0" id="ev_form_cost" name="cost" class="form-control" value="0.00" required>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <button type="submit" id="ev_form_submit" class="btn w-100" style="background:linear-gradient(135deg,#D4AF6A,#E7C98A);color:#060B11;font-weight:700;border-radius:11px;padding:9px;">
+                                <i class="uil uil-check me-1"></i><?= htmlspecialchars(tvClientsTr('engineer_visit_add', 'Записать выезд'), ENT_QUOTES, 'UTF-8') ?>
+                            </button>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" style="color:#E7C98A;"><?= htmlspecialchars(tvClientsTr('engineer_visit_work_done', 'Что делал / что исправлял'), ENT_QUOTES, 'UTF-8') ?> *</label>
+                            <textarea id="ev_form_work_done" name="work_done" class="form-control" rows="2" required placeholder="<?= htmlspecialchars(tvClientsTr('engineer_visit_note_placeholder', 'Например: замена кабеля, настройка приставки, ремонт Wi-Fi'), ENT_QUOTES, 'UTF-8') ?>"></textarea>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Таблица истории выездов клиента -->
+                <h6 class="mb-2" style="color:#CBD5E1;"><?= htmlspecialchars(tvClientsTr('engineer_visit_history', 'История выездов'), ENT_QUOTES, 'UTF-8') ?></h6>
+                <div class="table-responsive">
+                    <table class="table table-sm tvc-table">
+                        <thead>
+                            <tr>
+                                <th><?= htmlspecialchars(tvClientsTr('engineer_visit_date', 'Дата'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th><?= htmlspecialchars(tvClientsTr('engineer_visit_work_done', 'Что делал'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th><?= htmlspecialchars(tvClientsTr('engineer_visit_cost', 'Стоимость'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="ev_modal_tbody">
+                            <tr><td colspan="4" class="text-center" style="color:#94A3B8;">Загрузка...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <a href="engineer_visits.php" class="btn btn-glass btn-sm me-auto" style="color:#E7C98A;">
+                    <i class="uil uil-list-ul me-1"></i><?= htmlspecialchars(tvClientsTr('engineer_visits_open_log', 'Весь журнал выездов'), ENT_QUOTES, 'UTF-8') ?>
+                </a>
                 <button type="button" class="btn btn-glass" data-bs-dismiss="modal"><?= htmlspecialchars(t('close'), ENT_QUOTES, 'UTF-8') ?></button>
             </div>
         </div>
@@ -1627,9 +1743,15 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
             .then(data => {
                 if (!data.success || !data.client) return;
                 const client = data.client;
-                const feeVal = parseFloat(client.engineer_visit_fee || 0);
-                const feeNote = client.engineer_visit_note ? ` — ${escapeHtml(client.engineer_visit_note)}` : '';
+                const feeVal = parseFloat(client.engineer_visits_total ?? client.engineer_visit_fee ?? 0);
+                const visitsList = Array.isArray(client.engineer_visits) ? client.engineer_visits : [];
+                const visitsCount = Number.isFinite(Number(client.engineer_visits_count)) ? Number(client.engineer_visits_count) : visitsList.length;
                 const hasCoords = window.iptvIsValidCoord(client.latitude, client.longitude);
+                const visitsHistoryHtml = visitsList.length > 0
+                    ? `<div class="table-responsive mt-2"><table class="table table-sm tvc-table"><thead><tr><th><?= htmlspecialchars(tvClientsTr('engineer_visit_date', 'Дата'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(tvClientsTr('engineer_visit_work_done', 'Что делал'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(tvClientsTr('engineer_visit_cost', 'Стоимость'), ENT_QUOTES, 'UTF-8') ?></th></tr></thead><tbody>` +
+                      visitsList.map(v => `<tr><td style="white-space:nowrap;color:#CBD5E1;">${escapeHtml(String(v.visit_date || '').slice(0, 16))}</td><td>${escapeHtml(v.work_done || '')}</td><td><span class="tvc-fee-badge">€${parseFloat(v.cost || 0).toFixed(2)}</span></td></tr>`).join('') +
+                      `</tbody></table></div>`
+                    : `<div class="p-2 rounded" style="background:rgba(8,16,26,0.55);color:#64748B;font-size:13px;"><?= htmlspecialchars(tvClientsTr('engineer_visits_empty', 'Выездов инженера пока не записано.'), ENT_QUOTES, 'UTF-8') ?></div>`;
                 const html = `
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -1661,8 +1783,14 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                                 <div class="col-sm-3"><strong><?= htmlspecialchars(t('paid_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${parseFloat(client.paid || 0).toFixed(2)}</div>
                                 <div class="col-sm-3"><strong><?= htmlspecialchars(t('provider_cost_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> €${parseFloat(client.provider_cost || 0).toFixed(2)}</div>
                                 <div class="col-sm-3"><strong><?= htmlspecialchars(t('my_earned_eur'), ENT_QUOTES, 'UTF-8') ?>:</strong> <span style="color:#2DD4BF;font-weight:700;">€${parseFloat(client.earned || 0).toFixed(2)}</span></div>
-                                <div class="col-sm-3"><strong><?= htmlspecialchars(tvClientsTr('engineer_visit_fee_short', 'Выезд инженера'), ENT_QUOTES, 'UTF-8') ?>:</strong> <span style="color:#E7C98A;font-weight:700;">€${feeVal.toFixed(2)}</span>${feeNote}</div>
+                                <div class="col-sm-3"><strong><?= htmlspecialchars(tvClientsTr('engineer_visits_nav', 'Выезды инженера'), ENT_QUOTES, 'UTF-8') ?>:</strong> <span style="color:#E7C98A;font-weight:700;">${visitsCount}× · €${feeVal.toFixed(2)}</span></div>
                             </div>
+                            <hr style="border-color:rgba(255,255,255,0.08);">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong style="color:#E7C98A;"><i class="uil uil-wrench me-1"></i><?= htmlspecialchars(tvClientsTr('engineer_visit_history', 'История выездов инженера'), ENT_QUOTES, 'UTF-8') ?> (${visitsCount})</strong>
+                                <button type="button" class="btn btn-sm btn-glass" id="viewModalAddVisitBtn" style="color:#E7C98A;border-color:rgba(212,175,106,0.38);">+ <?= htmlspecialchars(tvClientsTr('engineer_visit_add', 'Записать выезд'), ENT_QUOTES, 'UTF-8') ?></button>
+                            </div>
+                            ${visitsHistoryHtml}
                             <hr style="border-color:rgba(255,255,255,0.08);">
                             <p class="mb-1"><strong><?= htmlspecialchars(t('notes'), ENT_QUOTES, 'UTF-8') ?>:</strong></p>
                             <div class="p-2 rounded text-break" style="background:rgba(8,16,26,0.75);border:1px solid rgba(255,255,255,0.08);">${escapeHtml(client.notes) || '<?= htmlspecialchars(t('none'), ENT_QUOTES, 'UTF-8') ?>'}</div>
@@ -1674,6 +1802,15 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                     </div>
                 `;
                 document.getElementById('clientInfo').innerHTML = html;
+
+                const addVisitBtn = document.getElementById('viewModalAddVisitBtn');
+                if (addVisitBtn) {
+                    addVisitBtn.onclick = function () {
+                        const inst = bootstrap.Modal.getInstance(document.getElementById('viewModal'));
+                        if (inst) inst.hide();
+                        openEngineerVisits(client.id);
+                    };
+                }
 
                 const editBtn = document.getElementById('viewModalEditBtn');
                 if (editBtn) {
@@ -1721,6 +1858,153 @@ $filterQuerySuffix = ($search !== '' ? '&search=' . urlencode($search) : '') . (
                 console.error('Error:', error);
                 alert(<?= json_encode(t('error_loading_sms'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
             });
+    }
+
+    // ===== Журнал выездов инженера (AJAX модалка по клиенту) =====
+    let currentEvClientId = 0;
+
+    function nowLocalDateTimeInput() {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function showEvModalAlert(type, msg) {
+        const el = document.getElementById('ev_modal_alert');
+        if (!el) return;
+        const st = type === 'error'
+            ? 'background:rgba(248,113,113,0.16);border:1px solid rgba(248,113,113,0.36);color:#FCA5A5;'
+            : 'background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.34);color:#6EE7B7;';
+        el.setAttribute('style', 'padding:10px 14px;border-radius:10px;font-size:13px;' + st);
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+
+    function updateClientRowVisitCell(clientId, visitCount, totalCost, latestWork) {
+        const cell = document.getElementById(`client-visit-cell-${clientId}`);
+        if (!cell) return;
+        if (visitCount > 0 || totalCost > 0) {
+            const noteHtml = latestWork ? `<div class="tvc-fee-note">${escapeHtml(latestWork)}</div>` : '';
+            cell.innerHTML = `<button type="button" class="tvc-fee-badge" style="cursor:pointer;" onclick="openEngineerVisits(${Number(clientId)})">${visitCount > 0 ? visitCount + '× · ' : ''}€${Number(totalCost).toFixed(2)}</button>${noteHtml}`;
+        } else {
+            cell.innerHTML = '<span style="color:#64748B;">—</span>';
+        }
+    }
+
+    function renderEngineerVisitsTable(visits, visitCount, totalCost) {
+        document.getElementById('ev_modal_count').textContent = String(visitCount || 0);
+        document.getElementById('ev_modal_total').textContent = '€' + Number(totalCost || 0).toFixed(2);
+        const tbody = document.getElementById('ev_modal_tbody');
+        if (!Array.isArray(visits) || visits.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center" style="color:#94A3B8;"><?= htmlspecialchars(tvClientsTr('engineer_visits_empty', 'Выездов инженера пока не записано.'), ENT_QUOTES, 'UTF-8') ?></td></tr>';
+            return;
+        }
+        tbody.innerHTML = visits.map(v => `
+            <tr>
+                <td style="white-space:nowrap;color:#CBD5E1;">${escapeHtml(String(v.visit_date || '').slice(0, 16))}</td>
+                <td>${escapeHtml(v.work_done || '')}</td>
+                <td><span class="tvc-fee-badge">€${parseFloat(v.cost || 0).toFixed(2)}</span></td>
+                <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-glass" style="color:#FCA5A5;border-color:rgba(248,113,113,0.34);" onclick="deleteEngineerVisit(${Number(v.id)})" title="<?= htmlspecialchars(t('delete'), ENT_QUOTES, 'UTF-8') ?>">
+                        <i class="uil uil-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function openEngineerVisits(clientId) {
+        currentEvClientId = Number(clientId);
+        document.getElementById('ev_form_client_id').value = String(currentEvClientId);
+        document.getElementById('ev_form_date').value = nowLocalDateTimeInput();
+        document.getElementById('ev_form_cost').value = '0.00';
+        document.getElementById('ev_form_work_done').value = '';
+        document.getElementById('ev_modal_alert').classList.add('d-none');
+        document.getElementById('ev_modal_tbody').innerHTML = '<tr><td colspan="4" class="text-center" style="color:#94A3B8;">Загрузка...</td></tr>';
+
+        const modalEl = document.getElementById('engineerVisitsModal');
+        const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(modalEl) : new bootstrap.Modal(modalEl);
+        modal.show();
+
+        fetch(`../api/engineer_visits.php?action=list&client_id=${encodeURIComponent(currentEvClientId)}`, {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-CSRF-Token': tvCsrfToken },
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) {
+                showEvModalAlert('error', data.error || 'Ошибка загрузки выездов');
+                return;
+            }
+            document.getElementById('ev_modal_client_name').textContent = (data.client && data.client.first_name) ? data.client.first_name : ('#' + currentEvClientId);
+            renderEngineerVisitsTable(data.visits, data.visit_count, data.total_cost);
+        })
+        .catch(() => showEvModalAlert('error', 'Ошибка сети при загрузке выездов'));
+    }
+
+    async function deleteEngineerVisit(visitId) {
+        if (!confirm(<?= json_encode(tvClientsTr('engineer_visit_delete_confirm', 'Удалить эту запись выезда?'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>)) {
+            return;
+        }
+        try {
+            const fd = new FormData();
+            fd.append('action', 'delete');
+            fd.append('csrf_token', tvCsrfToken);
+            fd.append('visit_id', String(visitId));
+            const res = await fetch('../api/engineer_visits.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-CSRF-Token': tvCsrfToken },
+                body: fd,
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                renderEngineerVisitsTable(data.visits, data.visit_count, data.total_cost);
+                const latestWork = (data.visits && data.visits.length > 0) ? data.visits[0].work_done : '';
+                updateClientRowVisitCell(currentEvClientId, data.visit_count, data.total_cost, latestWork);
+                showEvModalAlert('success', <?= json_encode(tvClientsTr('engineer_visit_deleted_success', 'Запись выезда удалена.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+            } else {
+                showEvModalAlert('error', (data && data.error) ? data.error : `HTTP ${res.status}`);
+            }
+        } catch (err) {
+            showEvModalAlert('error', 'Ошибка сети при удалении записи');
+        }
+    }
+
+    const evAddForm = document.getElementById('engineerVisitAddForm');
+    if (evAddForm) {
+        evAddForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const submitBtn = document.getElementById('ev_form_submit');
+            submitBtn.disabled = true;
+            try {
+                const fd = new FormData(evAddForm);
+                fd.append('action', 'add');
+                fd.append('csrf_token', tvCsrfToken);
+                const res = await fetch('../api/engineer_visits.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-Token': tvCsrfToken },
+                    body: fd,
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    renderEngineerVisitsTable(data.visits, data.visit_count, data.total_cost);
+                    const latestWork = (data.visits && data.visits.length > 0) ? data.visits[0].work_done : '';
+                    updateClientRowVisitCell(currentEvClientId, data.visit_count, data.total_cost, latestWork);
+                    document.getElementById('ev_form_work_done').value = '';
+                    document.getElementById('ev_form_cost').value = '0.00';
+                    document.getElementById('ev_form_date').value = nowLocalDateTimeInput();
+                    showEvModalAlert('success', <?= json_encode(tvClientsTr('engineer_visit_added_success', 'Выезд инженера успешно записан!'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+                } else {
+                    showEvModalAlert('error', (data && data.error) ? data.error : `HTTP ${res.status}`);
+                }
+            } catch (err) {
+                showEvModalAlert('error', 'Ошибка сети при сохранении выезда');
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
     }
 
     window.addEventListener('load', function () {

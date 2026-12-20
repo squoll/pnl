@@ -200,7 +200,7 @@ $checks[] = [
     'required' => true,
 ];
 $checks[] = [
-    'label'    => 'Наличие и доступность файла схемы database.sql (10 таблиц)',
+    'label'    => 'Наличие и доступность файла схемы database.sql (11 таблиц)',
     'ok'       => $schemaReadable,
     'required' => true,
 ];
@@ -784,7 +784,7 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($installSuccess): ?>
         <div class="card">
             <div class="alert alert-success">
-                <strong>Установка успешно завершена!</strong> Все 10 таблиц базы данных созданы, администратор добавлен, а конфигурация сохранена в <code>config/local.php</code>.
+                <strong>Установка успешно завершена!</strong> Все 11 таблиц базы данных созданы, администратор добавлен, а конфигурация сохранена в <code>config/local.php</code>.
             </div>
 
             <ul class="summary-list">
@@ -943,7 +943,7 @@ if (!$isInstalled && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     Установить панель и создать базу данных
                 </button>
                 <p class="muted-note">
-                    Будет импортирована полная 10-табличная схема из <code>database.sql</code>, создан администратор и записан защищенный файл <code>config/local.php</code>.
+                    Будет импортирована полная 11-табличная схема из <code>database.sql</code>, создан администратор и записан защищенный файл <code>config/local.php</code>.
                 </p>
             </div>
         </form>

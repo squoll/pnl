@@ -449,4 +449,23 @@ return [
     'chart_total_revenue' => 'Total Revenue',
     'insight_title' => 'Analytics Insight',
     'dashboard_period' => 'Period',
+
+    // Engineer Visits Log (tv_engineer_visits)
+    'engineer_visits_nav' => 'Engineer Visits',
+    'engineer_visits_log_title' => 'Engineer Visits Log',
+    'engineer_visits_log_subtitle' => 'Track visits, repairs performed, and service costs per client',
+    'engineer_visit_add' => 'Log Visit',
+    'engineer_visit_date' => 'Visit Date & Time',
+    'engineer_visit_work_done' => 'Work Performed / Repair Details',
+    'engineer_visit_cost' => 'Cost (€)',
+    'engineer_visit_engineer' => 'Engineer',
+    'engineer_visits_client_count' => 'Total Visits',
+    'engineer_visits_unique_clients' => 'Clients Served',
+    'engineer_visits_avg_cost' => 'Average Visit Cost',
+    'engineer_visits_empty' => 'No engineer visits recorded yet.',
+    'engineer_visit_added_success' => 'Engineer visit logged successfully!',
+    'engineer_visit_deleted_success' => 'Visit record deleted.',
+    'engineer_visit_delete_confirm' => 'Delete this engineer visit record?',
+    'engineer_visit_history' => 'Engineer Visit History',
+    'engineer_visits_open_log' => 'Open Visit Log',
 ];

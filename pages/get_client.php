@@ -1,11 +1,12 @@
 <?php
-// get_client.php - получение данных клиента по ID
+// get_client.php - получение данных клиента по ID (включая историю выездов инженера)
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 
 include_once '../includes/auth.php';
 require_once '../includes/i18n.php';
 require_once '../api/geocode.php';
+require_once '../api/engineer_visits.php';
 
 if (!isLoggedIn()) {
     http_response_code(401);
@@ -47,8 +48,19 @@ try {
     $client['latitude'] = $lat;
     $client['longitude'] = $lng;
 
-    // Нормализация полей платного выезда инженера
-    $client['engineer_visit_fee'] = number_format((float) ($client['engineer_visit_fee'] ?? 0), 2, '.', '');
+    // История выездов инженера из tv_engineer_visits
+    $visits = getClientEngineerVisits($conn, $client_id);
+    $visitsTotal = 0.0;
+    foreach ($visits as $v) {
+        $visitsTotal += (float) ($v['cost'] ?? 0);
+    }
+    $client['engineer_visits'] = $visits;
+    $client['engineer_visits_count'] = count($visits);
+    $client['engineer_visits_total'] = round($visitsTotal, 2);
+
+    // Совместимость с существующими полями
+    $effectiveFee = count($visits) > 0 ? $visitsTotal : (float) ($client['engineer_visit_fee'] ?? 0);
+    $client['engineer_visit_fee'] = number_format($effectiveFee, 2, '.', '');
     $client['engineer_visit_note'] = (string) ($client['engineer_visit_note'] ?? '');
 
     // Расчёт срока действия подписки
@@ -74,7 +86,7 @@ try {
         }
     }
 
-    echo json_encode(['success' => true, 'client' => $client], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => true, 'client' => $client], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (PDOException $e) {
     error_log('get_client DB error: ' . $e->getMessage());
     http_response_code(500);

@@ -75,6 +75,21 @@ CREATE TABLE IF NOT EXISTS tv_payments (
     INDEX idx_tv_payments_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 4.1. Журнал выездов инженера (кто, когда, что делал и сколько стоило)
+CREATE TABLE IF NOT EXISTS tv_engineer_visits (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    client_id INT NOT NULL,
+    visit_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    work_done TEXT NOT NULL,
+    cost DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    payment_id INT DEFAULT NULL,
+    created_by VARCHAR(100) DEFAULT NULL,
+    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_visit_client_date (client_id, visit_date),
+    INDEX idx_visit_date (visit_date),
+    CONSTRAINT fk_engineer_visit_client FOREIGN KEY (client_id) REFERENCES tv_clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 5. Лента событий панели
 CREATE TABLE IF NOT EXISTS tv_events (
     id INT AUTO_INCREMENT PRIMARY KEY,
