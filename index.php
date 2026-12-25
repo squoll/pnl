@@ -16,8 +16,7 @@ if (!function_exists('iptvDashTableExists')) {
             return $cache[$table];
         }
         try {
-            $stmt = $conn->prepare('SHOW TABLES LIKE ?');
-            $stmt->execute([$table]);
+            $stmt = $conn->query('SHOW TABLES LIKE ' . $conn->quote($table));
             $cache[$table] = (bool) $stmt->fetchColumn();
         } catch (PDOException $e) {
             $cache[$table] = false;
@@ -39,8 +38,7 @@ if (!function_exists('iptvDashColumnExists')) {
             return $cache[$key];
         }
         try {
-            $stmt = $conn->prepare("SHOW COLUMNS FROM `{$table}` LIKE ?");
-            $stmt->execute([$column]);
+            $stmt = $conn->query("SHOW COLUMNS FROM `{$table}` LIKE " . $conn->quote($column));
             $cache[$key] = (bool) $stmt->fetchColumn();
         } catch (PDOException $e) {
             $cache[$key] = false;

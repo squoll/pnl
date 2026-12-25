@@ -36,6 +36,11 @@ if (!empty($_GET['timeout'])) {
 $security = new Security($conn);
 $client_ip = $security->getClientIp();
 
+if ($security->loginFromRememberCookie()) {
+    header('Location: index.php');
+    exit();
+}
+
 if ($security->detectSuspiciousActivity()) {
     http_response_code(403);
     exit(htmlspecialchars((string) t('access_denied'), ENT_QUOTES, 'UTF-8'));
@@ -100,6 +105,14 @@ if ($security->isIpBlocked($client_ip)) {
                         $_SESSION['session_ip'] = $client_ip;
                         $_SESSION['session_ua'] = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
                         $_SESSION['session_created'] = time();
+
+                        $rememberMe = !empty($_POST['remember_me']);
+                        $_SESSION['remember_me'] = $rememberMe;
+                        if ($rememberMe) {
+                            $security->createRememberToken((int) $user['id']);
+                        } else {
+                            $security->clearRememberToken();
+                        }
 
                         header('Location: index.php');
                         exit();
@@ -678,6 +691,8 @@ $activeLang = (string) ($_SESSION['lang'] ?? 'ru');
 
                 const formData = new FormData();
                 formData.append('csrf_token', csrfVal);
+                const rememberCheckbox = document.getElementById('rememberMe');
+                formData.append('remember_me', (rememberCheckbox && rememberCheckbox.checked) ? '1' : '0');
                 formData.append('id', bufferToBase64url(cred.rawId));
                 formData.append('clientDataJSON', bufferToBase64url(cred.response.clientDataJSON));
                 formData.append('authenticatorData', bufferToBase64url(cred.response.authenticatorData));

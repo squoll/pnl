@@ -14,20 +14,23 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Логируем выход если пользователь был залогинен
-if (isset($_SESSION['user_id'])) {
+// Логируем выход и удаляем токен "Запомнить меня"
+if (isset($_SESSION['user_id']) || !empty($_COOKIE['iptv_remember'])) {
     require_once __DIR__ . '/config/db.php';
     require_once __DIR__ . '/includes/security.php';
 
     try {
         $sec = new Security($conn);
-        $sec->logSecurityEvent(
-            'logout',
-            $sec->getClientIp(),
-            $_SESSION['username'] ?? ('User#' . (int) $_SESSION['user_id']),
-            'Пользователь вышел из системы',
-            'low'
-        );
+        if (isset($_SESSION['user_id'])) {
+            $sec->logSecurityEvent(
+                'logout',
+                $sec->getClientIp(),
+                $_SESSION['username'] ?? ('User#' . (int) $_SESSION['user_id']),
+                'Пользователь вышел из системы',
+                'low'
+            );
+        }
+        $sec->clearRememberToken();
     } catch (Throwable $e) {
         error_log('Error logging logout: ' . $e->getMessage());
     }

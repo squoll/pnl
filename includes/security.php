@@ -10,6 +10,8 @@ class Security
     private $max_attempts = 5;       // Максимум попыток входа
     private $lockout_time = 900;     // 15 минут блокировки
     private $attempt_window = 300;   // 5 минут окно для подсчета попыток
+    private $remember_cookie_name = 'iptv_remember';
+    private $remember_lifetime = 2592000; // 30 дней
 
     public function __construct($db_connection)
     {
@@ -101,6 +103,20 @@ class Security
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 ");
             }
+
+            // Таблица токенов "Запомнить меня"
+            $this->conn->exec("
+                CREATE TABLE IF NOT EXISTS user_remember_tokens (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    selector VARCHAR(32) NOT NULL UNIQUE,
+                    token_hash VARCHAR(64) NOT NULL,
+                    expires_at DATETIME NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    INDEX idx_user_id (user_id),
+                    INDEX idx_expires_at (expires_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
         } catch (PDOException $e) {
             error_log('Security tables creation error: ' . $e->getMessage());
         }
@@ -380,5 +396,173 @@ class Security
         $_SESSION['session_ua'] = $current_ua;
 
         return true;
+    }
+
+    /**
+     * Определение HTTPS (включая работу за прокси / Cloudflare)
+     */
+    private function isHttpsRequest(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
+            || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+    }
+
+    /**
+     * Установка или удаление cookie "Запомнить меня"
+     */
+    private function setRememberCookie(string $value, int $expires): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        setcookie($this->remember_cookie_name, $value, [
+            'expires'  => $expires,
+            'path'     => '/',
+            'domain'   => '',
+            'secure'   => $this->isHttpsRequest(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    /**
+     * Создание постоянного токена "Запомнить меня" (selector + SHA-256 validator)
+     */
+    public function createRememberToken(int $userId): bool
+    {
+        if ($userId <= 0 || !$this->conn) {
+            return false;
+        }
+
+        try {
+            // Удаляем старый токен этого браузера, если был
+            $this->clearRememberToken();
+
+            // Очистка просроченных токенов
+            $this->conn->exec("DELETE FROM user_remember_tokens WHERE expires_at < NOW()");
+
+            $selector = bin2hex(random_bytes(16));
+            $validator = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $validator);
+            $expiresTs = time() + $this->remember_lifetime;
+            $expiresAt = date('Y-m-d H:i:s', $expiresTs);
+
+            $stmt = $this->conn->prepare("
+                INSERT INTO user_remember_tokens (user_id, selector, token_hash, expires_at, created_at)
+                VALUES (?, ?, ?, ?, NOW())
+            ");
+            $stmt->execute([$userId, $selector, $tokenHash, $expiresAt]);
+
+            $cookieVal = $selector . ':' . $validator;
+            $this->setRememberCookie($cookieVal, $expiresTs);
+            $_COOKIE[$this->remember_cookie_name] = $cookieVal;
+
+            return true;
+        } catch (Throwable $e) {
+            error_log('createRememberToken error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Удаление токена "Запомнить меня" для текущего браузера
+     */
+    public function clearRememberToken(): void
+    {
+        $raw = (string) ($_COOKIE[$this->remember_cookie_name] ?? '');
+        if ($raw !== '' && strpos($raw, ':') !== false && $this->conn) {
+            [$selector] = explode(':', $raw, 2);
+            if (preg_match('/^[a-f0-9]{32}$/', $selector)) {
+                try {
+                    $stmt = $this->conn->prepare("DELETE FROM user_remember_tokens WHERE selector = ?");
+                    $stmt->execute([$selector]);
+                } catch (PDOException $e) {
+                    error_log('clearRememberToken error: ' . $e->getMessage());
+                }
+            }
+        }
+
+        $this->setRememberCookie('', time() - 42000);
+        unset($_COOKIE[$this->remember_cookie_name]);
+    }
+
+    /**
+     * Восстановление сессии по cookie "Запомнить меня"
+     */
+    public function loginFromRememberCookie(): bool
+    {
+        $raw = (string) ($_COOKIE[$this->remember_cookie_name] ?? '');
+        if ($raw === '' || strpos($raw, ':') === false || !$this->conn) {
+            return false;
+        }
+
+        [$selector, $validator] = explode(':', $raw, 2);
+        if (!preg_match('/^[a-f0-9]{32}$/', $selector) || !preg_match('/^[a-f0-9]{64}$/', $validator)) {
+            $this->clearRememberToken();
+            return false;
+        }
+
+        $clientIp = $this->getClientIp();
+        if ($this->isIpBlocked($clientIp)) {
+            return false;
+        }
+
+        try {
+            $stmt = $this->conn->prepare("
+                SELECT t.id AS token_id, t.user_id, t.token_hash, u.username
+                FROM user_remember_tokens t
+                INNER JOIN users u ON u.id = t.user_id
+                WHERE t.selector = ? AND t.expires_at > NOW()
+                LIMIT 1
+            ");
+            $stmt->execute([$selector]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$row || !hash_equals((string) $row['token_hash'], hash('sha256', $validator))) {
+                $this->clearRememberToken();
+                return false;
+            }
+
+            if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+                session_set_cookie_params([
+                    'lifetime' => 0,
+                    'path'     => '/',
+                    'domain'   => '',
+                    'secure'   => $this->isHttpsRequest(),
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+                session_start();
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+                session_regenerate_id(true);
+            }
+
+            $_SESSION['admin_logged_in'] = true;
+            $_SESSION['user_id'] = (int) $row['user_id'];
+            $_SESSION['username'] = (string) $row['username'];
+            $_SESSION['login_time'] = time();
+            $_SESSION['last_activity'] = time();
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            $_SESSION['session_id'] = session_id();
+            $_SESSION['session_ip'] = $clientIp;
+            $_SESSION['session_ua'] = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+            $_SESSION['session_created'] = time();
+            $_SESSION['remember_me'] = true;
+
+            // Продлеваем скользящий срок действия токена еще на 30 дней
+            $newExpiresTs = time() + $this->remember_lifetime;
+            $newExpiresAt = date('Y-m-d H:i:s', $newExpiresTs);
+            $upd = $this->conn->prepare("UPDATE user_remember_tokens SET expires_at = ? WHERE id = ?");
+            $upd->execute([$newExpiresAt, (int) $row['token_id']]);
+            $this->setRememberCookie($raw, $newExpiresTs);
+
+            return true;
+        } catch (Throwable $e) {
+            error_log('loginFromRememberCookie error: ' . $e->getMessage());
+            return false;
+        }
     }
 }

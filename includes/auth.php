@@ -105,6 +105,16 @@ function logout()
         }
     }
 
+    // Удаляем токен "Запомнить меня"
+    try {
+        global $security;
+        if (isset($security) && method_exists($security, 'clearRememberToken')) {
+            $security->clearRememberToken();
+        }
+    } catch (Throwable $e) {
+        error_log('Error clearing remember token: ' . $e->getMessage());
+    }
+
     // Очищаем сессию
     $_SESSION = [];
 
@@ -134,27 +144,39 @@ function logout()
 require_once __DIR__ . '/security.php';
 $security = new Security($conn);
 
-// Проверка безопасности сессии
-if (isLoggedIn()) {
-    if (!$security->secureSession()) {
-        logout();
-        exit();
-    }
-    if (empty($_SESSION['csrf_token'])) {
-        $security->generateCsrfToken();
-    }
-}
-
-// Проверяем таймаут сессии
-if (isset($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > $session_timeout) {
+// Проверяем таймаут сессии (для обычных сессий без "Запомнить меня")
+if (empty($_SESSION['remember_me']) && isset($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > $session_timeout) {
     $wasLoggedIn = isLoggedIn();
     $_SESSION = [];
     session_unset();
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        session_destroy();
+
+    // Если есть валидный cookie "Запомнить меня" — бесшовно восстанавливаем сессию
+    if (!$security->loginFromRememberCookie()) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+        if ($wasLoggedIn) {
+            auth_send_unauthenticated('?timeout=1', 'Session expired');
+        }
     }
-    if ($wasLoggedIn) {
-        auth_send_unauthenticated('?timeout=1', 'Session expired');
+}
+
+// Если сессия отсутствует (например, закрыли браузер или истек файл сессии) — пробуем восстановить по "Запомнить меня"
+if (!isLoggedIn()) {
+    $security->loginFromRememberCookie();
+}
+
+// Проверка безопасности сессии
+if (isLoggedIn()) {
+    if (!$security->secureSession()) {
+        // При смене IP (например, Wi-Fi <-> мобильная сеть) пробуем восстановить по валидному токену "Запомнить меня"
+        if (!$security->loginFromRememberCookie()) {
+            logout();
+            exit();
+        }
+    }
+    if (empty($_SESSION['csrf_token'])) {
+        $security->generateCsrfToken();
     }
 }
 

@@ -150,6 +150,14 @@ if ($action === 'process') {
         $_SESSION['session_ua'] = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
         $_SESSION['session_created'] = time();
 
+        $rememberMe = !empty($_POST['remember_me']) && $_POST['remember_me'] !== '0';
+        $_SESSION['remember_me'] = $rememberMe;
+        if ($rememberMe) {
+            $security->createRememberToken((int) $user['id']);
+        } else {
+            $security->clearRememberToken();
+        }
+
         echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
     } catch (\Throwable $ex) {
         error_log('WebAuthn login error: ' . $ex->getMessage());
